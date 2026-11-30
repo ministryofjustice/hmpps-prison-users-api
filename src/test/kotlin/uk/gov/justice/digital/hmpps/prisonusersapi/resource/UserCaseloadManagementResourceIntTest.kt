@@ -195,6 +195,20 @@ class UserCaseloadManagementResourceIntTest(
       }
 
       @Test
+      fun `caseload not accessible to user leaves account unchanged`() {
+        webTestClient.put().uri("/users/CASELOAD_USER1/default-caseload/LEI")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: Active caseload LEI not found in user accessible caseloads for user CASELOAD_USER1")
+          .jsonPath("$.developerMessage").isEqualTo("Active caseload LEI not found in user accessible caseloads for user CASELOAD_USER1")
+
+        assertAccountUnchanged()
+      }
+
+      @Test
       fun `sync lock conflict leaves account unchanged`() {
         syncLockRepository.saveAndFlush(
           SyncLock(legacyStaffId = legacyStaffId, lockedAt = FIXED_TIME, lockedBy = "another-sync"),
