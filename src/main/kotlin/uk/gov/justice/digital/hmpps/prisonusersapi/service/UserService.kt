@@ -130,6 +130,9 @@ class UserService(
   private fun updateActiveCaseload(userAccount: UserAccount, defaultCaseloadId: String): UserAccount {
     val defaultCaseload = caseloadRepository.findByIdOrNull(defaultCaseloadId)
       ?: throw CaseloadNotFoundException("Caseload $defaultCaseloadId not found")
+    if (userAccount.userAccessibleCaseloads.none { it.caseload.id == defaultCaseloadId }) {
+      throw ActiveCaseloadNotInUserAccessibleCaseloadsException("Active caseload $defaultCaseloadId not found in user accessible caseloads for user ${userAccount.username}")
+    }
     userAccount.activeCaseload = defaultCaseload
     userAccount.modifiedBy = hmppsAuthenticationHolder.principal
     userAccount.modifiedTimestamp = LocalDateTime.now(clock)
