@@ -123,7 +123,7 @@ class UserService(
         .filter { it.user.legacyStaffId == legacyStaffId }
         .orElseThrow(UserNotFoundException("User $username not found"))
       updateActiveCaseload(userAccount, defaultCaseloadId)
-      Pair(userAccount.toUserAccountCaseloadDetail(), userAccount)
+      Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
     }
   }
 
