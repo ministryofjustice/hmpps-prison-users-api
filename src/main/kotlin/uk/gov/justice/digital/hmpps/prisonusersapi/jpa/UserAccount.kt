@@ -20,6 +20,7 @@ import org.hibernate.envers.NotAudited
 import org.hibernate.envers.RelationTargetAuditMode
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccessibleCaseloadAlreadyExistsException
 import java.time.LocalDateTime
 
 @Entity
@@ -124,6 +125,14 @@ data class UserAccount(
   )
 
   fun isActive(): Boolean = accountStatus in AccountStatus.activeStatuses()
+
+  fun addUserAccessibleCaseload(caseload: Caseload, createdBy: String, createdTimestamp: LocalDateTime) {
+    if (userAccessibleCaseloads.any { it.caseload.id == caseload.id }) {
+      throw UserAccessibleCaseloadAlreadyExistsException("User $username already has access to caseload ${caseload.id}")
+    }
+
+    userAccessibleCaseloads.add(UserAccessibleCaseload(UserAccessibleCaseloadId(username, caseload.id), caseload, this, createdBy, createdTimestamp))
+  }
 
   override fun equals(other: Any?): Boolean {
     if (this === other) return true

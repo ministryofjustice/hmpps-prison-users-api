@@ -110,4 +110,8 @@ enum class PrisonUserDomainEventType(
     "prison-users.user.active.caseload.updated",
     "Prison user active caseload has been updated",
   ),
+  USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED(
+    "prison-users.user.accessible.caseloads.updated",
+    "Prison user accessible caseloads have been updated",
+  ),
 }

@@ -127,6 +127,27 @@ class UserService(
     }
   }
 
+  fun addCaseloadsToUser(username: String, caseloadIds: List<String>): Pair<UserAccountCaseloadDetail, UserAccount> {
+    val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
+      .orElseThrow(UserNotFoundException("User $username not found"))
+    return syncLockTemplate.execute(legacyStaffId) {
+      val userAccount = userAccountRepository.findById(username)
+        .filter { it.user.legacyStaffId == legacyStaffId }
+        .orElseThrow(UserNotFoundException("User $username not found"))
+
+      caseloadIds.forEach { addCaseload(userAccount, it) }
+      userAccountRepository.save(userAccount)
+      Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
+    }
+  }
+
+  private fun addCaseload(userAccount: UserAccount, caseloadId: String) {
+    val caseload = caseloadRepository.findByIdOrNull(caseloadId)
+      ?: throw CaseloadNotFoundException("Caseload $caseloadId not found")
+
+    userAccount.addUserAccessibleCaseload(caseload, hmppsAuthenticationHolder.principal, LocalDateTime.now(clock))
+  }
+
   private fun updateActiveCaseload(userAccount: UserAccount, defaultCaseloadId: String): UserAccount {
     val defaultCaseload = caseloadRepository.findByIdOrNull(defaultCaseloadId)
       ?: throw CaseloadNotFoundException("Caseload $defaultCaseloadId not found")
@@ -198,6 +219,8 @@ class UserService(
     private val log = LoggerFactory.getLogger(UserService::class.java)
   }
 }
+
+class UserAccessibleCaseloadAlreadyExistsException(message: String?) : RuntimeException(message)
 
 class UserNotFoundException(message: String?) :
   RuntimeException(message),
