@@ -14,10 +14,13 @@
   - `GET /users/{username}` in `resource/UserResource.kt`
   - `GET /users/{username}/administered-by/{localAdministratorUsername}` in `resource/UserResource.kt`
   - `GET /users/{username}/caseloads` in `resource/UserCaseloadManagementResource.kt`
+  - `PUT /users/{username}/default-caseload/{defaultCaseloadId}` and `POST /users/{username}/caseloads` in `resource/UserCaseloadManagementResource.kt`
   - `GET /reference-data/caseloads` in `resource/ReferenceDataResource.kt`
   - `GET /reconciliation/user/{legacyStaffId}` in `resource/ReconciliationResource.kt` (fully wired to `service/ReconciliationService.kt` and repositories)
 - `resource/UserManagementResource.kt` provides `PUT /users/{username}/unlock-user`, `/change-name`, and `/change-email`, plus `POST /users/{username}/record-sign-in`. All use the per-user sync lock and publish domain events. Unlock and sign-in require `ROLE_MANAGE_NOMIS_USER_ACCOUNT`; name and email changes require `ROLE_MAINTAIN_ACCESS_ROLES_ADMIN`.
 - Name changes update the user record's `modifiedBy` and `modifiedTimestamp`; unlock updates those fields on both the user and account. Recording a sign-in updates the account's `lastLoggedIn` and `modifiedTimestamp` to the current time, sets `modifiedBy` to the authenticated principal, and publishes `prison-users.user.logon.date.recorded`. Email changes consume a `text/plain` address and replace all existing emails with one primary email, including when the address is unchanged. The new email's `createdBy` identifies the authenticated principal.
+- Caseload writes use the per-user sync lock. Setting the default caseload requires `ROLE_MAINTAIN_ACCESS_ROLES_ADMIN` or `ROLE_MAINTAIN_ACCESS_ROLES`, requires an existing accessible caseload, updates the account's modification fields, and publishes `prison-users.user.active.caseload.updated`.
+- Adding caseloads requires `ROLE_MAINTAIN_ACCESS_ROLES_ADMIN` and a JSON array of caseload IDs. Unknown IDs return 404; IDs already accessible or repeated in the request return 409, rolling back earlier additions. New rows record the authenticated principal and current time. A successful request returns 201 and publishes `prison-users.user.accessible.caseloads.updated`; an empty array is currently accepted and also publishes the event.
 - `PUT /sync/user/{legacyStaffId}` in `resource/SyncResource.kt` is fully wired to `service/SyncService.kt` (transactional upsert + replace semantics for emails/accounts/roles/caseloads, with DB-backed per-user sync locking; see `service/SyncLockTemplate.kt` for lock mechanism).
 - `DELETE /sync/user/{legacyStaffId}` in `resource/SyncResource.kt` deletes a user and linked data.
 - Response DTOs for reconciliation and sync are in `data/reconciliation/` (e.g. `PrisonUserReconciliationResponse.kt`) and `data/sync/` (e.g. `PrisonUserSyncRequest.kt`), with converters like `User.toPrisonUserReconciliationResponse()` in `service/converters/FromUser.kt`.
@@ -48,7 +51,7 @@
   - `UserAccount.withCaseloads`: used by `UserAccountRepository.findAllByUserUserId()` for full caseload details
   - `UserAccount.withUserAndActiveCaseload`: used by `UserAccountRepository.findWithUserAndActiveCaseloadByUsername()` and its batch variant for basic user lookups
   - `UserAccount.withUserActiveCaseloadUserRoleCodes`: used by `UserAccountRepository.findWithUserAndActiveCaseloadAndUserRoleCodesByUsername()` for user details with role codes
-  - `UserAccount.caseloads` (default): used by `UserAccountRepository.findById()`
+  - `UserAccountRepository.findById()` references `UserAccount.caseloads`, but that named graph is not declared on the entity; do not assume its accessible-caseload collection is initialized outside a transaction. Use `findAllByUserUserId()` when full caseload details are needed.
   Preserve or update the graph when adding fields that must be eagerly available to converters.
 - Tests build data through `integration/helper/EntityDataLoader.kt` (`DataBuilder`) and authenticate with `JwtAuthorisationHelper` via `IntegrationTestBase.setAuthorisation()`.
 - `IntegrationTestBase` imports `config/TestConfig.kt`, which supplies a fixed UTC clock to application services. Assert application-generated timestamps against `TestConfig.FIXED_TIME`; framework-generated timestamps such as build metadata and Envers revisions use their own clocks.
