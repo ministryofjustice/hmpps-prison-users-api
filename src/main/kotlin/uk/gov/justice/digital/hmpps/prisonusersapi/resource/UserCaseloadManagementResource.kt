@@ -5,7 +5,8 @@ import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
-import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -218,8 +219,8 @@ class UserCaseloadManagementResource(
     @PathVariable
     @Size(max = 30, min = 1, message = "Username must be between 1 and 30")
     username: String,
-    @RequestBody @Valid
-    caseloadIds: List<String>,
+    @RequestBody
+    @NotEmpty caseloadIds: List<@NotBlank String>,
   ): UserAccountCaseloadDetail {
     val (userAccountCaseloadDetail, userAccount) = userService.addCaseloadsToUser(username, caseloadIds)
 

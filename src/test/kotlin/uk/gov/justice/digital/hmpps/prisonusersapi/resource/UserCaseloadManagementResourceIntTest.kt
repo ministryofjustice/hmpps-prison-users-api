@@ -372,6 +372,40 @@ class UserCaseloadManagementResourceIntTest(
           .exchange()
           .expectStatus().isBadRequest
       }
+
+      @Test
+      fun `empty caseload list is rejected`() {
+        assertInvalidCaseloads("[]", "must not be empty")
+      }
+
+      @Test
+      fun `null caseload id is rejected`() {
+        assertInvalidCaseloads("""["LEI",null]""", "must not be blank")
+      }
+
+      @Test
+      fun `empty caseload id is rejected`() {
+        assertInvalidCaseloads("""["LEI",""]""", "must not be blank")
+      }
+
+      @Test
+      fun `whitespace caseload id is rejected`() {
+        assertInvalidCaseloads("""["LEI","   "]""", "must not be blank")
+      }
+
+      private fun assertInvalidCaseloads(body: String, message: String) {
+        webTestClient.post().uri("/users/CASELOAD_USER1/caseloads")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue(body)
+          .exchange()
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.userMessage").value<String> { assertThat(it).contains(message) }
+
+        val account = userAccountRepository.findAllByUserUserId(userId).single()
+        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI")
+      }
     }
 
     @Nested
