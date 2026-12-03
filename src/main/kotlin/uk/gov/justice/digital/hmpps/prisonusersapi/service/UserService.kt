@@ -64,17 +64,6 @@ class UserService(
     return userAccount.toUserAccountDetails()
   }
 
-  fun unlockUser(username: String): UserAccount {
-    val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
-      .orElseThrow(UserNotFoundException("User $username not found"))
-
-    return syncLockTemplate.execute(legacyStaffId) {
-      val userAccount = userAccountRepository.findById(username)
-        .orElseThrow(UserNotFoundException("User $username not found"))
-      unlockUserAccount(userAccount)
-    }
-  }
-
   @Transactional(readOnly = true)
   fun isAdministeredBy(username: String, localAdministratorUsername: String) = UserAdministeredBy(
     username = username,
@@ -82,49 +71,49 @@ class UserService(
     administered = userCaseloadMemberRepository.isAdministeredBy(username, localAdministratorUsername),
   )
 
-  fun updateFirstAndLastName(username: String, firstName: String, lastName: String): Pair<UserDetails, UserAccount> {
+  fun unlockUser(username: String): UserAccount = withLockedUserAccount(username) { userAccount ->
+    unlockUserAccount(userAccount)
+  }
+
+  fun updateFirstAndLastName(username: String, firstName: String, lastName: String): Pair<UserDetails, UserAccount> = withLockedUserAccount(username) { userAccount ->
+    Pair(updateUserName(userAccount, firstName, lastName), userAccount)
+  }
+
+  fun updateEmail(username: String, email: String): Pair<UserDetails, UserAccount> = withLockedUserAccount(username) { userAccount ->
+    Pair(updateUserEmail(userAccount, email), userAccount)
+  }
+
+  fun recordLogonDate(username: String): UserAccount = withLockedUserAccount(username) { userAccount ->
+    updateLastLoggedIn(userAccount)
+  }
+
+  fun setActiveCaseload(username: String, defaultCaseloadId: String): Pair<UserAccountCaseloadDetail, UserAccount> = withLockedUserAccount(username) { userAccount ->
+    updateActiveCaseload(userAccount, defaultCaseloadId)
+    Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
+  }
+
+  fun addCaseloadsToUser(username: String, caseloadIds: List<String>): Pair<UserAccountCaseloadDetail, UserAccount> = withLockedUserAccount(username) { userAccount ->
+    caseloadIds.forEach { addCaseload(userAccount, it) }
+    userAccountRepository.save(userAccount)
+    Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
+  }
+
+  private fun <T> withLockedUserAccount(username: String, action: (UserAccount) -> T): T {
     val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
       .orElseThrow(UserNotFoundException("User $username not found"))
     return syncLockTemplate.execute(legacyStaffId) {
       val userAccount = userAccountRepository.findById(username)
         .filter { it.user.legacyStaffId == legacyStaffId }
         .orElseThrow(UserNotFoundException("User $username not found"))
-      Pair(updateUserName(userAccount, firstName, lastName), userAccount)
+      action(userAccount)
     }
   }
 
-  fun updateEmail(username: String, email: String): Pair<UserDetails, UserAccount> {
-    val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
-      .orElseThrow(UserNotFoundException("User $username not found"))
-    return syncLockTemplate.execute(legacyStaffId) {
-      val userAccount = userAccountRepository.findById(username)
-        .filter { it.user.legacyStaffId == legacyStaffId }
-        .orElseThrow(UserNotFoundException("User $username not found"))
-      Pair(updateUserEmail(userAccount, email), userAccount)
-    }
-  }
+  private fun addCaseload(userAccount: UserAccount, caseloadId: String) {
+    val caseload = caseloadRepository.findByIdOrNull(caseloadId)
+      ?: throw CaseloadNotFoundException("Caseload $caseloadId not found")
 
-  fun recordLogonDate(username: String): UserAccount {
-    val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
-      .orElseThrow(UserNotFoundException("User $username not found"))
-    return syncLockTemplate.execute(legacyStaffId) {
-      val userAccount = userAccountRepository.findById(username)
-        .filter { it.user.legacyStaffId == legacyStaffId }
-        .orElseThrow(UserNotFoundException("User $username not found"))
-      updateLastLoggedIn(userAccount)
-    }
-  }
-
-  fun setActiveCaseload(username: String, defaultCaseloadId: String): Pair<UserAccountCaseloadDetail, UserAccount> {
-    val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
-      .orElseThrow(UserNotFoundException("User $username not found"))
-    return syncLockTemplate.execute(legacyStaffId) {
-      val userAccount = userAccountRepository.findById(username)
-        .filter { it.user.legacyStaffId == legacyStaffId }
-        .orElseThrow(UserNotFoundException("User $username not found"))
-      updateActiveCaseload(userAccount, defaultCaseloadId)
-      Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
-    }
+    userAccount.addUserAccessibleCaseload(caseload, hmppsAuthenticationHolder.principal, LocalDateTime.now(clock))
   }
 
   private fun updateActiveCaseload(userAccount: UserAccount, defaultCaseloadId: String): UserAccount {
@@ -198,6 +187,8 @@ class UserService(
     private val log = LoggerFactory.getLogger(UserService::class.java)
   }
 }
+
+class UserAccessibleCaseloadAlreadyExistsException(message: String?) : RuntimeException(message)
 
 class UserNotFoundException(message: String?) :
   RuntimeException(message),

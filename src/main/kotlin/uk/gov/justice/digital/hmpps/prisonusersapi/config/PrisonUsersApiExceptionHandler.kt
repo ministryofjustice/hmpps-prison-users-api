@@ -21,6 +21,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.ActiveCaseloadNotInUserAccessibleCaseloadsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.CaseloadNotFoundException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.SyncLockAcquisitionTimeoutException
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccessibleCaseloadAlreadyExistsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserNotFoundException
 
 @RestControllerAdvice
@@ -47,6 +48,17 @@ class PrisonUsersApiExceptionHandler {
         developerMessage = e.message,
       ),
     ).also { logValidationFailureFor(e) }
+
+  @ExceptionHandler(UserAccessibleCaseloadAlreadyExistsException::class)
+  fun handleUserAccessibleCaseloadAlreadyExistsException(e: UserAccessibleCaseloadAlreadyExistsException): ResponseEntity<ErrorResponse> = ResponseEntity
+    .status(CONFLICT)
+    .body(
+      ErrorResponse(
+        status = CONFLICT,
+        userMessage = "User Accessible Caseload already exists: ${e.message}",
+        developerMessage = e.message,
+      ),
+    )
 
   @ExceptionHandler(HttpMessageNotReadableException::class)
   fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<ErrorResponse> {

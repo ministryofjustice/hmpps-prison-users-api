@@ -27,7 +27,8 @@ hmpps.sqs:
           {"prefix": "prison-users.user.name."},
           {"prefix": "prison-users.user.email."},
           {"prefix": "prison-users.user.logon."},
-          {"prefix": "prison-users.user.active.caseload."}
+          {"prefix": "prison-users.user.active.caseload."},
+          {"prefix": "prison-users.user.accessible.caseloads."}
         ]}
   topics:
     domainevents:

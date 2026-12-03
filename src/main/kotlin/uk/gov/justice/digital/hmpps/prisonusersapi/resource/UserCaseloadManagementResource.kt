@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -12,7 +14,9 @@ import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
@@ -147,6 +151,81 @@ class UserCaseloadManagementResource(
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACTIVE_CASELOAD_UPDATED,
+      additionalInformation = AdditionalInformation(
+        userId = userAccount.user.userId!!,
+        legacyStaffId = userAccount.user.legacyStaffId,
+        username = userAccount.username,
+      ),
+    )
+
+    return userAccountCaseloadDetail
+  }
+
+  @PreAuthorize("hasRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN')")
+  @PostMapping("/{username}/caseloads")
+  @ResponseStatus(HttpStatus.CREATED)
+  @Operation(
+    summary = "Add multiple caseloads to the specified user account",
+    description = "Adds caseloads to a user, caseloads must exist. Cannot add an existing caseload to the same user. Requires role ROLE_MAINTAIN_ACCESS_ROLES_ADMIN",
+    security = [SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES_ADMIN")],
+    responses = [
+      ApiResponse(
+        responseCode = "201",
+        description = "User information with caseload details",
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "Incorrect request to add caseloads to a user account",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Incorrect permissions to add caseloads to account",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "409",
+        description = "Data integrity violation or sync lock could not be acquired within max wait time",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  fun addCaseloads(
+    @Schema(
+      description = "Username of the account to add caseloads",
+      example = "TEST_USER2",
+      required = true,
+    )
+    @PathVariable
+    @Size(max = 30, min = 1, message = "Username must be between 1 and 30")
+    username: String,
+    @RequestBody
+    @NotEmpty caseloadIds: List<@NotBlank String>,
+  ): UserAccountCaseloadDetail {
+    val (userAccountCaseloadDetail, userAccount) = userService.addCaseloadsToUser(username, caseloadIds)
+
+    eventPublishService.publishEvent(
+      eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED,
       additionalInformation = AdditionalInformation(
         userId = userAccount.user.userId!!,
         legacyStaffId = userAccount.user.legacyStaffId,

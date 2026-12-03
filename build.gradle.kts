@@ -44,7 +44,7 @@ dependencies {
 kotlin {
   jvmToolchain(25)
   compilerOptions {
-    freeCompilerArgs.addAll("-Xannotation-default-target=param-property")
+    freeCompilerArgs.addAll("-Xannotation-default-target=param-property", "-Xemit-jvm-type-annotations")
   }
 }
 
