@@ -9,13 +9,13 @@ import org.springframework.beans.factory.annotation.Autowired
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserAccount
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseload
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadAdministrator
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadMember
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserEmail
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserRole
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.PrisonUserSyncRequest
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserAccount
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserCaseload
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserEmail
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserRole
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncUserCaseloadAdministrator
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncUserCaseloadMember
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.SyncService
@@ -171,11 +171,11 @@ class ReconciliationResourceIntTest : IntegrationTestBase() {
   private fun userAccount(
     username: String,
     activeCaseloadId: String,
-    caseloads: List<SyncPrisonUserCaseload> = listOf(),
-    roles: List<SyncPrisonUserRole> = listOf(),
-    administrationCaseloads: List<SyncUserCaseloadAdministrator> = listOf(),
-    memberCaseloads: List<SyncUserCaseloadMember> = listOf(),
-  ) = SyncPrisonUserAccount(
+    caseloads: List<NomisUserCaseload> = listOf(),
+    roles: List<NomisUserRole> = listOf(),
+    administrationCaseloads: List<NomisUserCaseloadAdministrator> = listOf(),
+    memberCaseloads: List<NomisUserCaseloadMember> = listOf(),
+  ) = NomisUserAccount(
     username = username,
     accountType = UsageType.GENERAL,
     accountStatus = AccountStatus.OPEN,
@@ -189,19 +189,19 @@ class ReconciliationResourceIntTest : IntegrationTestBase() {
     memberCaseloads = memberCaseloads,
   )
 
-  private fun syncPrisonUserEmail(email: String) = SyncPrisonUserEmail(
+  private fun syncPrisonUserEmail(email: String) = NomisUserEmail(
     email = email,
     createdTimestamp = LocalDateTime.now(),
     createdBy = "MIGRATION_TEST",
   )
 
-  private fun accessibleCaseload(caseloadId: String) = SyncPrisonUserCaseload(
+  private fun accessibleCaseload(caseloadId: String) = NomisUserCaseload(
     caseloadId = caseloadId,
     createdTimestamp = LocalDateTime.now(),
     createdBy = "MIGRATION_TEST",
   )
 
-  private fun userRole(roleCode: String) = SyncPrisonUserRole(
+  private fun userRole(roleCode: String) = NomisUserRole(
     roleCode = roleCode,
     createdTimestamp = LocalDateTime.now(),
     createdBy = "MIGRATION_TEST",
@@ -211,7 +211,7 @@ class ReconciliationResourceIntTest : IntegrationTestBase() {
     caseloadId: String,
     active: Boolean,
     expiryDate: LocalDate? = null,
-  ) = SyncUserCaseloadAdministrator(
+  ) = NomisUserCaseloadAdministrator(
     caseloadId = caseloadId,
     active = active,
     expiryDate = expiryDate,
@@ -224,7 +224,7 @@ class ReconciliationResourceIntTest : IntegrationTestBase() {
     active: Boolean,
     startDate: LocalDate,
     expiryDate: LocalDate? = null,
-  ) = SyncUserCaseloadMember(
+  ) = NomisUserCaseloadMember(
     caseloadId = caseloadId,
     active = active,
     startDate = startDate,

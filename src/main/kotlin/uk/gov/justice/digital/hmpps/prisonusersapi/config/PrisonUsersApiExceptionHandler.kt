@@ -22,7 +22,9 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.service.ActiveCaseloadNotInUs
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.CaseloadNotFoundException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.SyncLockAcquisitionTimeoutException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccessibleCaseloadAlreadyExistsException
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAlreadyExistsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserNotFoundException
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UsernameAlreadyInUseException
 
 @RestControllerAdvice
 class PrisonUsersApiExceptionHandler {
@@ -40,6 +42,17 @@ class PrisonUsersApiExceptionHandler {
 
   @ExceptionHandler(ActiveCaseloadNotInUserAccessibleCaseloadsException::class)
   fun handleActiveCaseloadNotInUserAccessibleCaseloadException(e: ActiveCaseloadNotInUserAccessibleCaseloadsException): ResponseEntity<ErrorResponse> = ResponseEntity
+    .status(BAD_REQUEST)
+    .body(
+      ErrorResponse(
+        status = BAD_REQUEST,
+        userMessage = "Validation failure: ${e.message}",
+        developerMessage = e.message,
+      ),
+    ).also { logValidationFailureFor(e) }
+
+  @ExceptionHandler(UserAlreadyExistsException::class, UsernameAlreadyInUseException::class)
+  fun handleUserAlreadyExistsException(e: RuntimeException): ResponseEntity<ErrorResponse> = ResponseEntity
     .status(BAD_REQUEST)
     .body(
       ErrorResponse(

@@ -1,9 +1,9 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.service.converters
 
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.PrisonUserSyncRequest
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserEmail
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncUserCaseloadAdministrator
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncUserCaseloadMember
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadAdministrator
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadMember
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserEmail
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.PrisonUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.Caseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.User
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
@@ -14,7 +14,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserCaseloadMemberId
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserEmail
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.PrimaryEmailDetector
 
-fun PrisonUserSyncRequest.toUser(legacyStaffId: Long): User = User(
+fun PrisonUserRequest.toUser(legacyStaffId: Long): User = User(
   firstName = firstName,
   lastName = lastName,
   status = status,
@@ -26,8 +26,8 @@ fun PrisonUserSyncRequest.toUser(legacyStaffId: Long): User = User(
   userEmails = mutableListOf(),
 )
 
-fun PrisonUserSyncRequest.addEmailsTo(user: User, primaryEmailDetector: PrimaryEmailDetector): User {
-  val emails: List<SyncPrisonUserEmail> = this.emails
+fun PrisonUserRequest.addEmailsTo(user: User, primaryEmailDetector: PrimaryEmailDetector): User {
+  val emails: List<NomisUserEmail> = this.emails
   val primaryEmail: String? = primaryEmailDetector.getPrimaryEmail(emails)
   emails.forEach {
     user.addUserEmail(
@@ -46,7 +46,7 @@ fun PrisonUserSyncRequest.addEmailsTo(user: User, primaryEmailDetector: PrimaryE
   return user
 }
 
-fun SyncUserCaseloadAdministrator.toUserCaseloadAdministrator(userAccount: UserAccount, caseload: Caseload): UserCaseloadAdministrator = UserCaseloadAdministrator(
+fun NomisUserCaseloadAdministrator.toUserCaseloadAdministrator(userAccount: UserAccount, caseload: Caseload): UserCaseloadAdministrator = UserCaseloadAdministrator(
   id = UserCaseloadAdministratorId(username = userAccount.username, caseloadId = caseloadId),
   caseload = caseload,
   userAccount = userAccount,
@@ -58,7 +58,7 @@ fun SyncUserCaseloadAdministrator.toUserCaseloadAdministrator(userAccount: UserA
   modifiedTimestamp = modifiedTimestamp,
 )
 
-fun SyncUserCaseloadMember.toUserCaseloadMember(userAccount: UserAccount, caseload: Caseload): UserCaseloadMember = UserCaseloadMember(
+fun NomisUserCaseloadMember.toUserCaseloadMember(userAccount: UserAccount, caseload: Caseload): UserCaseloadMember = UserCaseloadMember(
   id = UserCaseloadMemberId(username = userAccount.username, caseloadId = caseloadId),
   caseload = caseload,
   userAccount = userAccount,
