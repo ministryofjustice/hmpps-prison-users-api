@@ -62,11 +62,6 @@ class MigrateResource(
         description = "Caseload not found",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
-      ApiResponse(
-        responseCode = "409",
-        description = "Data integrity violation, e.g. a concurrent request created the same user",
-        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
-      ),
     ],
   )
   fun migratePrisonUser(
