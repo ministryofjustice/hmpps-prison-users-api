@@ -30,4 +30,7 @@ interface UserAccountRepository : JpaRepository<UserAccount, String> {
   fun findAllByUserUserId(userId: UUID): List<UserAccount>
 
   fun existsByUsername(username: String): Boolean
+
+  @Query("SELECT a.username FROM UserAccount a WHERE a.username IN :usernames")
+  fun findExistingUsernames(usernames: Collection<String>): List<String>
 }

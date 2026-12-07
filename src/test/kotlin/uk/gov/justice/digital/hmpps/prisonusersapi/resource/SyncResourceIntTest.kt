@@ -14,13 +14,13 @@ import org.springframework.web.reactive.function.BodyInserters
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserAccount
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseload
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadAdministrator
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadMember
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserEmail
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserRole
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.PrisonUserSyncRequest
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserAccount
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserCaseload
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserEmail
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncPrisonUserRole
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncUserCaseloadAdministrator
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.SyncUserCaseloadMember
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.SyncLock
@@ -449,8 +449,8 @@ class SyncResourceIntTest : IntegrationTestBase() {
     fun incompleteUserInvalid() {
       val request: Map<String, Any?> = mapOf(
         "firstName" to "Test",
-        "emails" to emptyList<SyncPrisonUserEmail>(),
-        "accounts" to emptyList<SyncPrisonUserAccount>(),
+        "emails" to emptyList<NomisUserEmail>(),
+        "accounts" to emptyList<NomisUserAccount>(),
       )
 
       webTestClient.put().uri("/sync/user/$legacyStaffId")
@@ -476,7 +476,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
             "createdBy" to "Test",
           ),
         ),
-        "accounts" to emptyList<SyncPrisonUserAccount>(),
+        "accounts" to emptyList<NomisUserAccount>(),
       )
 
       webTestClient.put().uri("/sync/user/$legacyStaffId")
@@ -497,7 +497,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
         "status" to UserStatus.ACTIVE,
         "createdTimestamp" to LocalDateTime.now(),
         "createdBy" to "TEST_USER",
-        "emails" to emptyList<SyncPrisonUserEmail>(),
+        "emails" to emptyList<NomisUserEmail>(),
         "accounts" to listOf(
           mapOf<String, Any?>(
             "username" to "testy",
@@ -523,7 +523,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
         "status" to UserStatus.ACTIVE,
         "createdTimestamp" to LocalDateTime.now(),
         "createdBy" to "TEST_USER",
-        "emails" to emptyList<SyncPrisonUserEmail>(),
+        "emails" to emptyList<NomisUserEmail>(),
         "accounts" to listOf(
           mapOf<String, Any?>(
             "username" to "testy",
@@ -560,7 +560,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
         "status" to UserStatus.ACTIVE,
         "createdTimestamp" to LocalDateTime.now(),
         "createdBy" to "TEST_USER",
-        "emails" to emptyList<SyncPrisonUserEmail>(),
+        "emails" to emptyList<NomisUserEmail>(),
         "accounts" to listOf(
           mapOf<String, Any?>(
             "username" to "testy",
@@ -1157,11 +1157,11 @@ class SyncResourceIntTest : IntegrationTestBase() {
     status: UserStatus = UserStatus.ACTIVE,
     modifiedTimestamp: LocalDateTime? = null,
     modifiedBy: String? = null,
-    emails: List<SyncPrisonUserEmail> = listOf(
+    emails: List<NomisUserEmail> = listOf(
       syncEmail("sync.user@example.org"),
       syncEmail("sync.user@justice.gov.uk"),
     ),
-    accounts: List<SyncPrisonUserAccount> = listOf(
+    accounts: List<NomisUserAccount> = listOf(
       syncAccount(username = "SYNC_USER", activeCaseloadId = "LEI", caseloads = listOf(syncCaseload("LEI"))),
       syncAccount(
         username = "SYNC_USER_ADMIN",
@@ -1181,7 +1181,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
     accounts = accounts,
   )
 
-  private fun syncEmail(email: String) = SyncPrisonUserEmail(
+  private fun syncEmail(email: String) = NomisUserEmail(
     email = email,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "SYNC_TEST",
@@ -1193,11 +1193,11 @@ class SyncResourceIntTest : IntegrationTestBase() {
     accountStatus: AccountStatus = AccountStatus.OPEN,
     activeCaseloadId: String? = null,
     lastLoggedIn: LocalDateTime? = null,
-    caseloads: List<SyncPrisonUserCaseload> = emptyList(),
-    roles: List<SyncPrisonUserRole> = emptyList(),
-    administrationCaseloads: List<SyncUserCaseloadAdministrator> = emptyList(),
-    memberCaseloads: List<SyncUserCaseloadMember> = emptyList(),
-  ) = SyncPrisonUserAccount(
+    caseloads: List<NomisUserCaseload> = emptyList(),
+    roles: List<NomisUserRole> = emptyList(),
+    administrationCaseloads: List<NomisUserCaseloadAdministrator> = emptyList(),
+    memberCaseloads: List<NomisUserCaseloadMember> = emptyList(),
+  ) = NomisUserAccount(
     username = username,
     accountType = accountType,
     accountStatus = accountStatus,
@@ -1211,13 +1211,13 @@ class SyncResourceIntTest : IntegrationTestBase() {
     createdBy = "SYNC_TEST",
   )
 
-  private fun syncCaseload(caseloadId: String) = SyncPrisonUserCaseload(
+  private fun syncCaseload(caseloadId: String) = NomisUserCaseload(
     caseloadId = caseloadId,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "SYNC_TEST",
   )
 
-  private fun syncRole(roleCode: String) = SyncPrisonUserRole(
+  private fun syncRole(roleCode: String) = NomisUserRole(
     roleCode = roleCode,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "SYNC_TEST",
@@ -1229,7 +1229,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
     expiryDate: LocalDate,
     modifiedTimestamp: LocalDateTime? = null,
     modifiedBy: String? = null,
-  ) = SyncUserCaseloadAdministrator(
+  ) = NomisUserCaseloadAdministrator(
     caseloadId = caseloadId,
     active = active,
     expiryDate = expiryDate,
@@ -1246,7 +1246,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
     expiryDate: LocalDate,
     modifiedTimestamp: LocalDateTime? = null,
     modifiedBy: String? = null,
-  ) = SyncUserCaseloadMember(
+  ) = NomisUserCaseloadMember(
     caseloadId = caseloadId,
     active = active,
     startDate = startDate,
@@ -1260,11 +1260,11 @@ class SyncResourceIntTest : IntegrationTestBase() {
   private fun syncPrisonUserAccount(
     username: String,
     activeCaseloadId: String,
-    caseloads: List<SyncPrisonUserCaseload> = listOf(),
-    roles: List<SyncPrisonUserRole> = listOf(),
-    administrationCaseloads: List<SyncUserCaseloadAdministrator> = listOf(),
-    memberCaseloads: List<SyncUserCaseloadMember> = listOf(),
-  ) = SyncPrisonUserAccount(
+    caseloads: List<NomisUserCaseload> = listOf(),
+    roles: List<NomisUserRole> = listOf(),
+    administrationCaseloads: List<NomisUserCaseloadAdministrator> = listOf(),
+    memberCaseloads: List<NomisUserCaseloadMember> = listOf(),
+  ) = NomisUserAccount(
     username = username,
     accountType = UsageType.GENERAL,
     accountStatus = AccountStatus.OPEN,
@@ -1277,19 +1277,19 @@ class SyncResourceIntTest : IntegrationTestBase() {
     memberCaseloads = memberCaseloads,
   )
 
-  private fun syncUserEmail(email: String) = SyncPrisonUserEmail(
+  private fun syncUserEmail(email: String) = NomisUserEmail(
     email = email,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "MIGRATION_TEST",
   )
 
-  private fun syncPrisonUserCaseload(caseloadId: String) = SyncPrisonUserCaseload(
+  private fun syncPrisonUserCaseload(caseloadId: String) = NomisUserCaseload(
     caseloadId = caseloadId,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "MIGRATION_TEST",
   )
 
-  private fun syncPrisonUserRole(roleCode: String) = SyncPrisonUserRole(
+  private fun syncPrisonUserRole(roleCode: String) = NomisUserRole(
     roleCode = roleCode,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "MIGRATION_TEST",
@@ -1301,7 +1301,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
     expiryDate: LocalDate,
     modifiedTimestamp: LocalDateTime? = null,
     modifiedBy: String? = null,
-  ) = SyncUserCaseloadAdministrator(
+  ) = NomisUserCaseloadAdministrator(
     caseloadId = caseloadId,
     active = active,
     expiryDate = expiryDate,
@@ -1318,7 +1318,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
     expiryDate: LocalDate,
     modifiedTimestamp: LocalDateTime? = null,
     modifiedBy: String? = null,
-  ) = SyncUserCaseloadMember(
+  ) = NomisUserCaseloadMember(
     caseloadId = caseloadId,
     active = active,
     startDate = startDate,
