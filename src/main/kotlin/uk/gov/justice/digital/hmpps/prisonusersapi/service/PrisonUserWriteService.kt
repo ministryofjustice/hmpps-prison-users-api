@@ -22,7 +22,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserCase
 
 /**
  * Creates or updates a user and replaces its emails, accounts, roles and caseloads with those in the request.
- * Shared by sync and migration; callers are responsible for locking and any create-only checks.
+ * Used by sync; callers are responsible for locking.
  */
 @Transactional
 @Service
