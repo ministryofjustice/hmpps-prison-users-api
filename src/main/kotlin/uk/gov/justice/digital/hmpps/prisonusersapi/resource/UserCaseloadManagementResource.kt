@@ -128,7 +128,7 @@ class UserCaseloadManagementResource(
       ),
       ApiResponse(
         responseCode = "409",
-        description = "Data integrity violation or sync lock could not be acquired within max wait time",
+        description = "Data integrity violation or user lock could not be acquired",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
     ],
@@ -205,7 +205,7 @@ class UserCaseloadManagementResource(
       ),
       ApiResponse(
         responseCode = "409",
-        description = "Data integrity violation or sync lock could not be acquired within max wait time",
+        description = "Data integrity violation or user lock could not be acquired",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
     ],

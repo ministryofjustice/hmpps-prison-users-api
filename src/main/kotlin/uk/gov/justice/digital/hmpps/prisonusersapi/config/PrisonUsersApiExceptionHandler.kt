@@ -3,6 +3,7 @@ package uk.gov.justice.digital.hmpps.prisonusersapi.config
 import jakarta.validation.ValidationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatus.BAD_REQUEST
 import org.springframework.http.HttpStatus.CONFLICT
@@ -20,7 +21,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.ActiveCaseloadNotInUserAccessibleCaseloadsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.CaseloadNotFoundException
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.SyncLockAcquisitionTimeoutException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccessibleCaseloadAlreadyExistsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAlreadyExistsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserNotFoundException
@@ -151,15 +151,15 @@ class PrisonUsersApiExceptionHandler {
       )
   }
 
-  @ExceptionHandler(SyncLockAcquisitionTimeoutException::class)
-  fun handleSyncLockAcquisitionTimeoutException(e: SyncLockAcquisitionTimeoutException): ResponseEntity<ErrorResponse> {
-    log.debug("Sync lock acquisition timed out: {}", e.message)
+  @ExceptionHandler(PessimisticLockingFailureException::class)
+  fun handlePessimisticLockingFailureException(e: PessimisticLockingFailureException): ResponseEntity<ErrorResponse> {
+    log.info("Unable to acquire user lock: {}", e.message)
     return ResponseEntity
       .status(CONFLICT)
       .body(
         ErrorResponse(
           status = CONFLICT,
-          userMessage = "Conflict: Unable to acquire sync lock",
+          userMessage = "Conflict: Unable to acquire user lock",
           developerMessage = e.message,
         ),
       )

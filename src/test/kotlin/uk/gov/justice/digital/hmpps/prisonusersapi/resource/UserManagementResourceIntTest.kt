@@ -7,7 +7,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.reactive.server.expectBody
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.TestConfig.Companion.FIXED_TIME
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
@@ -15,17 +14,15 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.SqsIntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.SyncLock
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.SyncLockRepository
+import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.UserLockHelper
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
-@TestPropertySource(properties = ["sync.lock.max-wait-ms=100"])
 class UserManagementResourceIntTest(
   @Autowired private val dataBuilder: DataBuilder,
-  @Autowired private val syncLockRepository: SyncLockRepository,
+  @Autowired private val userLockHelper: UserLockHelper,
   @Autowired private val userAccountRepository: UserAccountRepository,
 ) : SqsIntegrationTestBase() {
 
@@ -100,37 +97,41 @@ class UserManagementResourceIntTest(
       }
 
       @Test
-      fun `should return conflict when sync lock is not available`() {
-        syncLockRepository.saveAndFlush(
-          SyncLock(
-            legacyStaffId = legacyStaffId,
-            lockedAt = FIXED_TIME,
-            lockedBy = "another-sync",
-          ),
-        )
+      fun `should wait for a concurrent lock on the user before unlocking`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.put().uri("/users/marco.rossi/unlock-user")
+            .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
+            .exchange()
+            .expectStatus().isOk
+        }
 
-        try {
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.accountNonLocked").isEqualTo(true)
+      }
+
+      @Test
+      fun `should return conflict and leave user locked when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
           webTestClient.put().uri("/users/marco.rossi/unlock-user")
             .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
             .exchange()
             .expectStatus().isEqualTo(409)
             .expectBody()
             .jsonPath("$.status").isEqualTo(409)
-            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-            .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-          assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-
-          webTestClient.get().uri("/users/marco.rossi")
-            .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
-            .exchange()
-            .expectStatus().isOk
-            .expectBody()
-            .jsonPath("$.accountStatus").isEqualTo(AccountStatus.EXPIRED_LOCKED.name)
-            .jsonPath("$.accountNonLocked").isEqualTo(false)
-        } finally {
-          syncLockRepository.deleteById(legacyStaffId)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
         }
+
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.accountStatus").isEqualTo(AccountStatus.EXPIRED_LOCKED.name)
+          .jsonPath("$.accountNonLocked").isEqualTo(false)
       }
     }
 
@@ -295,16 +296,27 @@ class UserManagementResourceIntTest(
       }
 
       @Test
-      fun `should return conflict when sync lock is not available`() {
-        syncLockRepository.saveAndFlush(
-          SyncLock(
-            legacyStaffId = legacyStaffId,
-            lockedAt = FIXED_TIME,
-            lockedBy = "another-sync",
-          ),
-        )
+      fun `should wait for a concurrent lock on the user before changing name`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.put().uri("/users/marco.rossi/change-name")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+            .bodyValue(mapOf("firstName" to "Jane", "lastName" to "Smith"))
+            .exchange()
+            .expectStatus().isOk
+        }
 
-        try {
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.firstName").isEqualTo("Jane")
+          .jsonPath("$.lastName").isEqualTo("Smith")
+      }
+
+      @Test
+      fun `should return conflict and leave name unchanged when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
           webTestClient.put().uri("/users/marco.rossi/change-name")
             .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
             .bodyValue(mapOf("firstName" to "Jane", "lastName" to "Smith"))
@@ -312,21 +324,16 @@ class UserManagementResourceIntTest(
             .expectStatus().isEqualTo(409)
             .expectBody()
             .jsonPath("$.status").isEqualTo(409)
-            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-            .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-          assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-
-          webTestClient.get().uri("/users/marco.rossi")
-            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
-            .exchange()
-            .expectStatus().isOk
-            .expectBody()
-            .jsonPath("$.firstName").isEqualTo("Marco")
-            .jsonPath("$.lastName").isEqualTo("Rossi")
-        } finally {
-          syncLockRepository.deleteById(legacyStaffId)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
         }
+
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.firstName").isEqualTo("Marco")
+          .jsonPath("$.lastName").isEqualTo("Rossi")
       }
     }
 
@@ -457,16 +464,26 @@ class UserManagementResourceIntTest(
       }
 
       @Test
-      fun `should return conflict when sync lock is not available`() {
-        syncLockRepository.saveAndFlush(
-          SyncLock(
-            legacyStaffId = legacyStaffId,
-            lockedAt = FIXED_TIME,
-            lockedBy = "another-sync",
-          ),
-        )
+      fun `should wait for a concurrent lock on the user before changing email`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.put().uri("/users/marco.rossi/change-email")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+            .bodyValue("marco.new@example.com")
+            .exchange()
+            .expectStatus().isOk
+        }
 
-        try {
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.primaryEmail").isEqualTo("marco.new@example.com")
+      }
+
+      @Test
+      fun `should return conflict and leave email unchanged when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
           webTestClient.put().uri("/users/marco.rossi/change-email")
             .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
             .bodyValue("marco.new@example.com")
@@ -474,20 +491,15 @@ class UserManagementResourceIntTest(
             .expectStatus().isEqualTo(409)
             .expectBody()
             .jsonPath("$.status").isEqualTo(409)
-            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-            .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-          assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-
-          webTestClient.get().uri("/users/marco.rossi")
-            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
-            .exchange()
-            .expectStatus().isOk
-            .expectBody()
-            .jsonPath("$.primaryEmail").isEqualTo("marco.rossi@example.com")
-        } finally {
-          syncLockRepository.deleteById(legacyStaffId)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
         }
+
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.primaryEmail").isEqualTo("marco.rossi@example.com")
       }
     }
 
@@ -629,30 +641,30 @@ class UserManagementResourceIntTest(
       }
 
       @Test
-      fun `returns conflict when sync lock is not available`() {
-        syncLockRepository.saveAndFlush(
-          SyncLock(
-            legacyStaffId = legacyStaffId,
-            lockedAt = FIXED_TIME,
-            lockedBy = "another-sync",
-          ),
-        )
+      fun `waits for a concurrent lock on the user before recording sign-in`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.post().uri("/users/marco.rossi/record-sign-in")
+            .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
+            .exchange()
+            .expectStatus().isOk
+        }
 
-        try {
+        assertThat(userAccountRepository.findById("marco.rossi").orElseThrow().lastLoggedIn).isEqualTo(FIXED_TIME)
+      }
+
+      @Test
+      fun `returns conflict and leaves last logon unchanged when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
           webTestClient.post().uri("/users/marco.rossi/record-sign-in")
             .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
             .exchange()
             .expectStatus().isEqualTo(409)
             .expectBody()
             .jsonPath("$.status").isEqualTo(409)
-            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-            .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-          assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-          assertThat(userAccountRepository.findById("marco.rossi").orElseThrow().lastLoggedIn).isEqualTo(previousLogon)
-        } finally {
-          syncLockRepository.deleteById(legacyStaffId)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
         }
+
+        assertThat(userAccountRepository.findById("marco.rossi").orElseThrow().lastLoggedIn).isEqualTo(previousLogon)
       }
     }
 

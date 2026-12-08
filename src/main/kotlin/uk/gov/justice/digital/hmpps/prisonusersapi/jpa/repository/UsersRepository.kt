@@ -8,7 +8,9 @@ import java.util.Optional
 import java.util.UUID
 
 @Repository
-interface UsersRepository : JpaRepository<User, UUID> {
+interface UsersRepository :
+  JpaRepository<User, UUID>,
+  UserLockRepository {
   fun existsUsersByLegacyStaffId(id: Long): Boolean
 
   @EntityGraph(attributePaths = ["userEmails"], type = EntityGraph.EntityGraphType.LOAD)

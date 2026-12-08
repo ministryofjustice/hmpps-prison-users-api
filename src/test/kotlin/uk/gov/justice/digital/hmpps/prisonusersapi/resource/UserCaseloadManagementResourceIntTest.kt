@@ -8,20 +8,17 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
-import org.springframework.test.context.TestPropertySource
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.TestConfig.Companion.FIXED_TIME
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.SqsIntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.SyncLock
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.SyncLockRepository
+import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.UserLockHelper
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import java.util.UUID
 
-@TestPropertySource(properties = ["sync.lock.max-wait-ms=100"])
 class UserCaseloadManagementResourceIntTest(
   @Autowired private val dataBuilder: DataBuilder,
   @Autowired private val userAccountRepository: UserAccountRepository,
-  @Autowired private val syncLockRepository: SyncLockRepository,
+  @Autowired private val userLockHelper: UserLockHelper,
 ) : SqsIntegrationTestBase() {
 
   @DisplayName("GET /users/{username}/caseloads")
@@ -210,24 +207,30 @@ class UserCaseloadManagementResourceIntTest(
       }
 
       @Test
-      fun `sync lock conflict leaves account unchanged`() {
-        syncLockRepository.saveAndFlush(
-          SyncLock(legacyStaffId = legacyStaffId, lockedAt = FIXED_TIME, lockedBy = "another-sync"),
-        )
-        try {
+      fun `waits for a concurrent lock on the user before updating`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.put().uri("/users/CASELOAD_USER1/default-caseload/WWI")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+            .exchange()
+            .expectStatus().isOk
+        }
+
+        assertThat(userAccountRepository.findById("CASELOAD_USER1").orElseThrow().activeCaseload?.id).isEqualTo("WWI")
+      }
+
+      @Test
+      fun `returns conflict and leaves account unchanged when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
           webTestClient.put().uri("/users/CASELOAD_USER1/default-caseload/WWI")
             .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
             .exchange()
             .expectStatus().isEqualTo(409)
             .expectBody()
-            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-            .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-          assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-          assertAccountUnchanged()
-        } finally {
-          syncLockRepository.deleteById(legacyStaffId)
+            .jsonPath("$.status").isEqualTo(409)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
         }
+
+        assertAccountUnchanged()
       }
 
       private fun assertAccountUnchanged() {
@@ -461,25 +464,33 @@ class UserCaseloadManagementResourceIntTest(
       }
 
       @Test
-      fun `sync lock conflict leaves account unchanged`() {
-        syncLockRepository.saveAndFlush(
-          SyncLock(legacyStaffId = legacyStaffId, lockedAt = FIXED_TIME, lockedBy = "another-sync"),
-        )
-        try {
+      fun `waits for a concurrent lock on the user before updating`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.post().uri("/users/CASELOAD_USER1/caseloads")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+            .bodyValue(listOf("LEI"))
+            .exchange()
+            .expectStatus().isCreated
+        }
+
+        assertThat(userAccountRepository.findAllByUserUserId(userId).single().userAccessibleCaseloads.map { it.id.caseloadId })
+          .containsExactlyInAnyOrder("BXI", "WWI", "LEI")
+      }
+
+      @Test
+      fun `returns conflict and leaves account unchanged when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
           webTestClient.post().uri("/users/CASELOAD_USER1/caseloads")
             .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
             .bodyValue(listOf("LEI"))
             .exchange()
             .expectStatus().isEqualTo(409)
             .expectBody()
-            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-            .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-          assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-          assertAccountUnchanged()
-        } finally {
-          syncLockRepository.deleteById(legacyStaffId)
+            .jsonPath("$.status").isEqualTo(409)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
         }
+
+        assertAccountUnchanged()
       }
 
       private fun assertAccountUnchanged() {
