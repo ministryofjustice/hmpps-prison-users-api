@@ -60,7 +60,7 @@ class SyncResource(
       ),
       ApiResponse(
         responseCode = "409",
-        description = "Data integrity violation or sync lock could not be acquired within max wait time",
+        description = "Data integrity violation or user lock could not be acquired",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
     ],
@@ -98,7 +98,7 @@ class SyncResource(
       ),
       ApiResponse(
         responseCode = "409",
-        description = "Sync lock could not be acquired within max wait time",
+        description = "User lock could not be acquired",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
     ],

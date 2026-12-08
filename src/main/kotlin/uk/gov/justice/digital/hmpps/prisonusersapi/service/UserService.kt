@@ -32,7 +32,6 @@ import java.util.function.Supplier
 class UserService(
   private val usersRepository: UsersRepository,
   private val userAccountRepository: UserAccountRepository,
-  private val syncLockTemplate: SyncLockTemplate,
   private val userCaseloadMemberRepository: UserCaseloadMemberRepository,
   private val caseloadRepository: CaseloadRepository,
   private val clock: Clock,
@@ -101,12 +100,12 @@ class UserService(
   private fun <T> withLockedUserAccount(username: String, action: (UserAccount) -> T): T {
     val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
       .orElseThrow(UserNotFoundException("User $username not found"))
-    return syncLockTemplate.execute(legacyStaffId) {
-      val userAccount = userAccountRepository.findById(username)
-        .filter { it.user.legacyStaffId == legacyStaffId }
-        .orElseThrow(UserNotFoundException("User $username not found"))
-      action(userAccount)
-    }
+    usersRepository.lockByLegacyStaffId(legacyStaffId)
+      .orElseThrow(UserNotFoundException("User $username not found"))
+    val userAccount = userAccountRepository.findById(username)
+      .filter { it.user.legacyStaffId == legacyStaffId }
+      .orElseThrow(UserNotFoundException("User $username not found"))
+    return action(userAccount)
   }
 
   private fun addCaseload(userAccount: UserAccount, caseloadId: String) {

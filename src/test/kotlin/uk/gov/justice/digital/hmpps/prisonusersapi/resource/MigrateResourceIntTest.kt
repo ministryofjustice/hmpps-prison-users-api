@@ -21,8 +21,6 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserEmai
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserRole
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.SyncLock
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.SyncLockRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadAdministratorRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMemberRepository
@@ -39,7 +37,6 @@ class MigrateResourceIntTest(
   @Autowired private val userAccountRepository: UserAccountRepository,
   @Autowired private val userCaseloadAdministratorRepository: UserCaseloadAdministratorRepository,
   @Autowired private val userCaseloadMemberRepository: UserCaseloadMemberRepository,
-  @Autowired private val syncLockRepository: SyncLockRepository,
 ) : IntegrationTestBase() {
 
   @DisplayName("POST /migrate/user")
@@ -373,23 +370,6 @@ class MigrateResourceIntTest(
         val user = usersRepository.findByLegacyStaffId(777777).orElseThrow()
         assertThat(user.firstName).isEqualTo("Migrated")
         assertThat(user.userEmails).isEmpty()
-      }
-
-      @Test
-      fun `does not use the sync lock`() {
-        syncLockRepository.saveAndFlush(SyncLock(legacyStaffId = 888888, lockedAt = LocalDateTime.now(), lockedBy = "another-sync"))
-        try {
-          webTestClient.post().uri("/migrate/user")
-            .headers(setAuthorisation(roles = listOf(MIGRATION_ROLE)))
-            .bodyValue(migrationRequest(legacyStaffId = 888888))
-            .exchange()
-            .expectStatus().isCreated
-
-          assertThat(usersRepository.existsUsersByLegacyStaffId(888888)).isTrue()
-          assertThat(syncLockRepository.findById(888888).orElseThrow().lockedBy).isEqualTo("another-sync")
-        } finally {
-          syncLockRepository.deleteById(888888)
-        }
       }
     }
   }

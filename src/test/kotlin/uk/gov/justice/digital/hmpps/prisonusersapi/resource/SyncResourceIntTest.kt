@@ -9,7 +9,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.test.context.TestPropertySource
 import org.springframework.web.reactive.function.BodyInserters
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
@@ -24,8 +23,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserRole
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.PrisonUserSyncRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.SyncLock
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.SyncLockRepository
+import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.UserLockHelper
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccessibleCaseloadRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadAdministratorRepository
@@ -40,7 +38,6 @@ import java.time.LocalDateTime
 private const val SYNC_ROLE = "ROLE_PRISON_USERS_API__SYNC__RW"
 private const val RECONCILIATION_ROLE = "ROLE_PRISON_USERS_API__MIGRATION__RW"
 
-@TestPropertySource(properties = ["sync.lock.max-wait-ms=100"])
 class SyncResourceIntTest : IntegrationTestBase() {
 
   @Autowired
@@ -71,7 +68,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
   private lateinit var dataBuilder: DataBuilder
 
   @Autowired
-  private lateinit var syncLockRepository: SyncLockRepository
+  private lateinit var userLockHelper: UserLockHelper
 
   @DisplayName("PUT /sync/user/{legacyStaffId}")
   @Nested
@@ -163,30 +160,32 @@ class SyncResourceIntTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `returns conflict when sync lock is not available`() {
-      syncLockRepository.saveAndFlush(
-        SyncLock(
-          legacyStaffId = legacyStaffId,
-          lockedAt = LocalDateTime.now(),
-          lockedBy = "another-sync",
-        ),
-      )
-
-      try {
+    fun `waits for a concurrent lock on the user before updating`() {
+      userLockHelper.assertWaitsForUserLock(legacyStaffId) {
         webTestClient.put().uri("/sync/user/$legacyStaffId")
           .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
-          .body(BodyInserters.fromValue(minimalSyncRequest()))
+          .body(BodyInserters.fromValue(minimalSyncRequest(firstName = "Updated")))
+          .exchange()
+          .expectStatus().isOk
+      }
+
+      assertThat(usersRepository.findByLegacyStaffId(legacyStaffId).orElseThrow().firstName).isEqualTo("Updated")
+    }
+
+    @Test
+    fun `returns conflict and leaves user unchanged when the lock wait times out`() {
+      userLockHelper.whileUserLockHeld(legacyStaffId) {
+        webTestClient.put().uri("/sync/user/$legacyStaffId")
+          .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
+          .body(BodyInserters.fromValue(minimalSyncRequest(firstName = "Updated")))
           .exchange()
           .expectStatus().isEqualTo(409)
           .expectBody()
           .jsonPath("$.status").isEqualTo(409)
-          .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-          .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-        assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-      } finally {
-        syncLockRepository.deleteById(legacyStaffId)
+          .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
       }
+
+      assertThat(usersRepository.findByLegacyStaffId(legacyStaffId).orElseThrow().firstName).isEqualTo("Original")
     }
 
     // ── User does not exist ──────────────────────────────────────────────────
@@ -1035,29 +1034,30 @@ class SyncResourceIntTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `returns conflict when sync lock is not available`() {
-      syncLockRepository.saveAndFlush(
-        SyncLock(
-          legacyStaffId = legacyStaffId,
-          lockedAt = LocalDateTime.now(),
-          lockedBy = "another-sync",
-        ),
-      )
+    fun `waits for a concurrent lock on the user before deleting`() {
+      userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+        webTestClient.delete().uri("/sync/user/$legacyStaffId")
+          .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
+          .exchange()
+          .expectStatus().isNoContent
+      }
 
-      try {
+      assertFalse(usersRepository.existsUsersByLegacyStaffId(legacyStaffId))
+    }
+
+    @Test
+    fun `returns conflict and does not delete the user when the lock wait times out`() {
+      userLockHelper.whileUserLockHeld(legacyStaffId) {
         webTestClient.delete().uri("/sync/user/$legacyStaffId")
           .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
           .exchange()
           .expectStatus().isEqualTo(409)
           .expectBody()
           .jsonPath("$.status").isEqualTo(409)
-          .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire sync lock")
-          .jsonPath("$.developerMessage").isEqualTo("Timeout waiting for sync lock for legacy staff id $legacyStaffId")
-
-        assertThat(syncLockRepository.findById(legacyStaffId).orElseThrow().lockedBy).isEqualTo("another-sync")
-      } finally {
-        syncLockRepository.deleteById(legacyStaffId)
+          .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
       }
+
+      assertThat(usersRepository.existsUsersByLegacyStaffId(legacyStaffId)).isTrue()
     }
 
     @Test
