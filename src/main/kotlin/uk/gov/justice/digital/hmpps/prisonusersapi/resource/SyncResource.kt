@@ -27,8 +27,8 @@ class SyncResource(
   @PreAuthorize("hasRole('ROLE_PRISON_USERS_API__SYNC__RW')")
   @PutMapping("/user/{legacyStaffId}")
   @Operation(
-    summary = "Sync user creation/updates from NOMIS to Prison Users API",
-    description = "Creates or updates a Prison User by the legacy staffId. Requires role ROLE_PRISON_USERS_API__SYNC__RW",
+    summary = "Sync user updates from NOMIS to Prison Users API",
+    description = "Updates an existing Prison User by the legacy staffId. The user must already exist (e.g. via migration); otherwise 404 is returned. Requires role ROLE_PRISON_USERS_API__SYNC__RW",
     security = [SecurityRequirement(name = "ROLE_PRISON_USERS_API__SYNC__RW")],
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
       content = [
@@ -55,7 +55,7 @@ class SyncResource(
       ),
       ApiResponse(
         responseCode = "404",
-        description = "Caseload not found",
+        description = "User or caseload not found",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
       ApiResponse(

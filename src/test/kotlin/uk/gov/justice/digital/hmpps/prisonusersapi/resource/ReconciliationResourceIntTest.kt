@@ -9,16 +9,16 @@ import org.springframework.beans.factory.annotation.Autowired
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.migrate.PrisonUserMigrationRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadAdministrator
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadMember
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserEmail
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserRole
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.sync.PrisonUserSyncRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.SyncService
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.MigrateService
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
 class ReconciliationResourceIntTest : IntegrationTestBase() {
 
   @Autowired
-  private lateinit var syncService: SyncService
+  private lateinit var migrateService: MigrateService
 
   @Autowired
   private lateinit var dataBuilder: DataBuilder
@@ -38,9 +38,9 @@ class ReconciliationResourceIntTest : IntegrationTestBase() {
 
     @BeforeEach
     internal fun createUser() {
-      syncService.syncUser(
-        legacyStaffId,
-        PrisonUserSyncRequest(
+      migrateService.migrateUser(
+        PrisonUserMigrationRequest(
+          legacyStaffId = legacyStaffId,
           firstName = "Recon",
           lastName = "User",
           status = UserStatus.ACTIVE,
