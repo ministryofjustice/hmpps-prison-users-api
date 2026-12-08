@@ -235,6 +235,25 @@ class MigrateResourceIntTest(
       }
 
       @Test
+      fun `returns 404 and creates nothing when the active caseload does not exist`() {
+        webTestClient.post().uri("/migrate/user")
+          .headers(setAuthorisation(roles = listOf(MIGRATION_ROLE)))
+          .bodyValue(
+            migrationRequest(
+              legacyStaffId = 555555,
+              accounts = listOf(account(username = "MIGRATE_USER", activeCaseloadId = "NOT_A_CASELOAD", caseloads = listOf(caseload("MDI")))),
+            ),
+          )
+          .exchange()
+          .expectStatus().isNotFound
+          .expectBody()
+          .jsonPath("$.userMessage").isEqualTo("Caseload not found: Caseload(s) [NOT_A_CASELOAD] not found")
+
+        assertThat(usersRepository.existsUsersByLegacyStaffId(555555)).isFalse()
+        assertThat(userAccountRepository.findWithUserAndActiveCaseloadByUsername("MIGRATE_USER")).isEmpty
+      }
+
+      @Test
       fun `returns 400 and creates nothing when active caseload is not an accessible caseload`() {
         webTestClient.post().uri("/migrate/user")
           .headers(setAuthorisation(roles = listOf(MIGRATION_ROLE)))
