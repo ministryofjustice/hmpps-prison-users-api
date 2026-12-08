@@ -15,7 +15,7 @@ class SyncService(
 ) {
 
   fun syncUser(legacyStaffId: Long, request: PrisonUserSyncRequest): PrisonUserSyncResponse = syncLockTemplate.execute(legacyStaffId) {
-    val user = prisonUserWriteService.createOrUpdateUser(legacyStaffId, request)
+    val user = prisonUserWriteService.updateUser(legacyStaffId, request)
     PrisonUserSyncResponse(user.userId.toString(), user.legacyStaffId)
   }
 

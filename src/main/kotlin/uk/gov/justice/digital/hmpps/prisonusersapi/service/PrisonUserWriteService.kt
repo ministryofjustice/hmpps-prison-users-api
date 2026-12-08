@@ -18,12 +18,12 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRep
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadAdministratorRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMemberRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsersRepository
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUser
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserCaseloadAdministrator
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserCaseloadMember
 
 /**
- * Creates or updates a user and replaces its emails, accounts, roles and caseloads with those in the request.
+ * Updates an existing user and replaces its emails, accounts, roles and caseloads with those in the request.
+ * Never creates the user itself; fails with [UserNotFoundException] if it does not exist.
  * Used by sync; callers are responsible for locking.
  */
 @Transactional
@@ -37,8 +37,8 @@ class PrisonUserWriteService(
   private val primaryEmailDetector: PrimaryEmailDetector,
 ) {
 
-  fun createOrUpdateUser(legacyStaffId: Long, request: PrisonUserRequest): User {
-    val user = createOrUpdateUserRecord(legacyStaffId, request)
+  fun updateUser(legacyStaffId: Long, request: PrisonUserRequest): User {
+    val user = updateUserRecord(legacyStaffId, request)
     syncEmails(user, request)
 
     val existingAccounts = userAccountRepository.findAllByUserUserId(requireNotNull(user.userId))
@@ -62,9 +62,9 @@ class PrisonUserWriteService(
     return user
   }
 
-  private fun createOrUpdateUserRecord(legacyStaffId: Long, request: PrisonUserRequest): User = usersRepository.findByLegacyStaffId(legacyStaffId)
+  private fun updateUserRecord(legacyStaffId: Long, request: PrisonUserRequest): User = usersRepository.findByLegacyStaffId(legacyStaffId)
     .map { mergeRequestIntoUser(it, request) }
-    .orElseGet { usersRepository.saveAndFlush(request.toUser(legacyStaffId)) }
+    .orElseThrow { UserNotFoundException("User with legacy staff id $legacyStaffId not found") }
 
   private fun mergeRequestIntoUser(user: User, request: PrisonUserRequest): User = usersRepository.saveAndFlush(
     user.copy(

@@ -14,6 +14,7 @@ import org.springframework.web.reactive.function.BodyInserters
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.migrate.PrisonUserMigrationRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserCaseloadAdministrator
@@ -32,7 +33,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMe
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserEmailsRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserRoleRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsersRepository
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.SyncService
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.MigrateService
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -43,7 +44,7 @@ private const val RECONCILIATION_ROLE = "ROLE_PRISON_USERS_API__MIGRATION__RW"
 class SyncResourceIntTest : IntegrationTestBase() {
 
   @Autowired
-  private lateinit var syncService: SyncService
+  private lateinit var migrateService: MigrateService
 
   @Autowired
   private lateinit var userAccountRepository: UserAccountRepository
@@ -82,9 +83,9 @@ class SyncResourceIntTest : IntegrationTestBase() {
 
     @BeforeEach
     internal fun createUser() {
-      syncService.syncUser(
-        legacyStaffId,
-        PrisonUserSyncRequest(
+      migrateService.migrateUser(
+        PrisonUserMigrationRequest(
+          legacyStaffId = legacyStaffId,
           firstName = "Original",
           lastName = "Name",
           status = UserStatus.ACTIVE,
@@ -188,91 +189,34 @@ class SyncResourceIntTest : IntegrationTestBase() {
       }
     }
 
-    // ── Creation when the user does not exist ────────────────────────────────
+    // ── User does not exist ──────────────────────────────────────────────────
 
     @Test
-    fun `creates user when it does not exist`() {
+    fun `returns 404 when user does not exist`() {
       webTestClient.put().uri("/sync/user/999999")
         .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
         .body(
           BodyInserters.fromValue(
             minimalSyncRequest(
-              firstName = "CreatedFirst",
-              lastName = "CreatedLast",
-              emails = listOf(
-                syncEmail("created.user@justice.gov.uk"),
-              ),
               accounts = listOf(
                 syncAccount(
                   username = "NEW_SYNC_USER",
                   activeCaseloadId = "LEI",
                   caseloads = listOf(syncCaseload("LEI")),
-                  roles = listOf(syncRole("ROLE_CREATED_ONE")),
-                  memberCaseloads = listOf(
-                    syncMemberCaseload(
-                      caseloadId = "LEI",
-                      active = true,
-                      startDate = LocalDate.of(2024, 1, 1),
-                      expiryDate = LocalDate.of(2026, 1, 31),
-                    ),
-                  ),
-                ),
-                syncAccount(
-                  username = "NEW_SYNC_USER_ADMIN",
-                  activeCaseloadId = "MDI",
-                  caseloads = listOf(syncCaseload("MDI")),
-                  administrationCaseloads = listOf(
-                    syncAdministrationCaseload(
-                      caseloadId = "MDI",
-                      active = true,
-                      expiryDate = LocalDate.of(2026, 1, 31),
-                    ),
-                  ),
                 ),
               ),
             ),
           ),
         )
         .exchange()
-        .expectStatus().isOk
+        .expectStatus().isNotFound
         .expectBody()
-        .jsonPath("$.userId").isNotEmpty
-        .jsonPath("$.staffId").isEqualTo(999999)
+        .jsonPath("status").isEqualTo(404)
+        .jsonPath("userMessage").isEqualTo("User not found: User with legacy staff id 999999 not found")
+        .jsonPath("developerMessage").isEqualTo("User with legacy staff id 999999 not found")
 
-      webTestClient.get().uri("/reconciliation/user/999999")
-        .headers(setAuthorisation(roles = listOf(RECONCILIATION_ROLE)))
-        .exchange()
-        .expectStatus().isOk
-        .expectBody()
-        .jsonPath("staffId").isEqualTo(999999)
-        .jsonPath("firstName").isEqualTo("CreatedFirst")
-        .jsonPath("lastName").isEqualTo("CreatedLast")
-        .jsonPath("status").isEqualTo("ACTIVE")
-        .jsonPath("emails.length()").isEqualTo(1)
-        .jsonPath("emails[0].email").isEqualTo("created.user@justice.gov.uk")
-        .jsonPath("emails[0].isPrimary").isEqualTo(true)
-        .jsonPath("accounts.length()").isEqualTo(2)
-        .jsonPath("accounts[0].username").isEqualTo("NEW_SYNC_USER")
-        .jsonPath("accounts[0].roles.length()").isEqualTo(1)
-        .jsonPath("accounts[0].roles[0].roleCode").isEqualTo("ROLE_CREATED_ONE")
-        .jsonPath("accounts[1].username").isEqualTo("NEW_SYNC_USER_ADMIN")
-        .jsonPath("accounts[1].caseloads.length()").isEqualTo(1)
-        .jsonPath("accounts[1].caseloads[0].caseloadId").isEqualTo("MDI")
-
-      val createdAdministrators = userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("NEW_SYNC_USER", "NEW_SYNC_USER_ADMIN"))
-      assertThat(createdAdministrators).hasSize(1)
-      assertThat(createdAdministrators.single().id.username).isEqualTo("NEW_SYNC_USER_ADMIN")
-      assertThat(createdAdministrators.single().id.caseloadId).isEqualTo("MDI")
-      assertThat(createdAdministrators.single().active).isTrue()
-      assertThat(createdAdministrators.single().expiryDate).isEqualTo(LocalDate.of(2026, 1, 31))
-
-      val createdMembers = userCaseloadMemberRepository.findAllByIdUsernameIn(listOf("NEW_SYNC_USER", "NEW_SYNC_USER_ADMIN"))
-      assertThat(createdMembers).hasSize(1)
-      assertThat(createdMembers.single().id.username).isEqualTo("NEW_SYNC_USER")
-      assertThat(createdMembers.single().id.caseloadId).isEqualTo("LEI")
-      assertThat(createdMembers.single().active).isTrue()
-      assertThat(createdMembers.single().startDate).isEqualTo(LocalDate.of(2024, 1, 1))
-      assertThat(createdMembers.single().expiryDate).isEqualTo(LocalDate.of(2026, 1, 31))
+      assertThat(usersRepository.findByLegacyStaffId(999999)).isEmpty
+      assertThat(userAccountRepository.findWithUserAndActiveCaseloadByUsername("NEW_SYNC_USER")).isEmpty
     }
 
     // ── Validation failures ──────────────────────────────────────────────────
@@ -1030,8 +974,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
 
     @BeforeEach
     internal fun createUser() {
-      syncService.syncUser(
-        legacyStaffId,
+      migrateService.migrateUser(
         minimalSyncRequest(
           accounts = listOf(
             syncAccount(
@@ -1061,7 +1004,7 @@ class SyncResourceIntTest : IntegrationTestBase() {
               ),
             ),
           ),
-        ),
+        ).toMigrationRequest(legacyStaffId),
       )
     }
 
@@ -1175,6 +1118,19 @@ class SyncResourceIntTest : IntegrationTestBase() {
     status = status,
     createdTimestamp = LocalDateTime.of(2024, 1, 1, 12, 0),
     createdBy = "SYNC_TEST",
+    modifiedTimestamp = modifiedTimestamp,
+    modifiedBy = modifiedBy,
+    emails = emails,
+    accounts = accounts,
+  )
+
+  private fun PrisonUserSyncRequest.toMigrationRequest(legacyStaffId: Long) = PrisonUserMigrationRequest(
+    legacyStaffId = legacyStaffId,
+    firstName = firstName,
+    lastName = lastName,
+    status = status,
+    createdTimestamp = createdTimestamp,
+    createdBy = createdBy,
     modifiedTimestamp = modifiedTimestamp,
     modifiedBy = modifiedBy,
     emails = emails,
