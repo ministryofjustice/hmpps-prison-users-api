@@ -11,7 +11,31 @@ API supporting the management of Prison system users, including their caseloads 
 # Instructions
 
 ## Tests
-TODO
+The integration tests run against PostgreSQL, not H2. The `test` profile activates the `local-postgres` profile, which
+connects to `jdbc:postgresql://localhost:5434/prison-users-api-db` with user `admin` and password `admin_password`
+(see `src/main/resources/application-local-postgres.yml`).
+
+Start the local test database before running the tests:
+
+```bash
+docker compose -f docker-compose-test.yml up -d
+```
+
+Then run the tests:
+
+```bash
+./gradlew test
+```
+
+LocalStack, used by the domain event tests, is started automatically with Testcontainers, so Docker must be running.
+
+Stop the database when you have finished:
+
+```bash
+docker compose -f docker-compose-test.yml down
+```
+
+The CI pipeline starts a PostgreSQL service with the same database and credentials before running the Gradle checks.
 
 ## Running locally
 TODO
@@ -121,7 +145,8 @@ docker compose pull && docker compose up --scale hmpps-prison-users-api=0
 ```
 
 will start HMPPS Auth and LocalStack without the application container. The application should then be started
-with a `dev` active profile in Intellij, with `HMPPS_AUTH_URL=http://localhost:8090/auth`.
+with a `dev` active profile in Intellij, with `HMPPS_AUTH_URL=http://localhost:8090/auth`. The `dev` profile uses an
+in-memory H2 database.
 For a local PostgreSQL database, also start `docker-compose-test.yml` and use both `dev` and `local-postgres`
 profiles; the `dev` profile supplies the local SNS configuration.
 

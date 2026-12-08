@@ -36,7 +36,7 @@
 - Run the app + HMPPS Auth in Docker: `docker compose pull && docker compose up`
 - Run only auth, then start the app from IntelliJ with profile `dev`: `docker compose pull && docker compose up --scale hmpps-prison-users-api=0`
 - For a real local Postgres instead of in-memory H2, start `docker-compose-test.yml` and run with profile `local-postgres` (DB is on `localhost:5434`, credentials are in `src/main/resources/application-local-postgres.yml`).
-- Run tests with `./gradlew test`; integration tests use `@SpringBootTest` + `WebTestClient`, not MockMvc.
+- Run tests with `./gradlew test` after starting the database with `docker compose -f docker-compose-test.yml up -d`. The `test` profile group activates `dev` and then `local-postgres`, so integration tests run against PostgreSQL, not H2; CI's `gradle_verify` job in `.github/workflows/pipeline.yml` starts a matching `postgres:18` service. Integration tests use `@SpringBootTest` + `WebTestClient`, not MockMvc.
 - Run a single test class: `./gradlew test --tests "uk.gov.justice.digital.hmpps.prisonusersapi.resource.UserResourceIntTest"`
 - Run a single test method: `./gradlew test --tests "uk.gov.justice.digital.hmpps.prisonusersapi.resource.UserResourceIntTest.should return 404 when user not found"`
 - Ktlint Gradle tasks are not used in this repository. Do not run `ktlintCheck`, `ktlintFormat`, or any other ktlint Gradle task.
@@ -63,7 +63,7 @@
 
 ## Configuration and integrations
 - Auth is HMPPS Auth as an OAuth2 resource server; JWT keys come from `${hmpps-auth.url}/.well-known/jwks.json` (`src/main/resources/application.yml`).
-- `dev` uses in-memory H2 with Flyway (`application-dev.yml`); deployed environments use PostgreSQL with datasource values injected from Kubernetes secrets (`helm_deploy/hmpps-prison-users-api/values.yaml`).
+- `dev` uses in-memory H2 with Flyway (`application-dev.yml`) for the default local development setup; `local-postgres` overrides it with PostgreSQL; deployed environments use PostgreSQL with datasource values injected from Kubernetes secrets (`helm_deploy/hmpps-prison-users-api/values.yaml`).
 - `application.yml` enables graceful shutdown and health probes; Spring Boot management endpoints are exposed at `/`, with `/health` and `/info` available for readiness/liveness and diagnostics.
 - The per-user sync lock is a pessimistic row lock (`SELECT ... FOR UPDATE`) on the `users` row, taken via `UsersRepository.lockByLegacyStaffId()` (implemented in `jpa/repository/UserLockRepository.kt`) inside the service transaction before any other entity for that user is read. Concurrent writers wait for the holder's transaction to commit or roll back, for at most `sync.lock.timeout-ms` (default 5000, 1000 in tests); Hibernate applies this via the `jakarta.persistence.lock.timeout` hint, which becomes `SET LOCAL lock_timeout` on PostgreSQL. The lock is released automatically if the connection is lost. Lock timeouts and deadlocks surface as `PessimisticLockingFailureException` and map to 409 "Conflict: Unable to acquire user lock". Migration does not lock because it only creates new users.
 - `EventPublishService` publishes management events to the `domainevents` SNS topic through `SnsService`; publication failures are logged and do not fail the request.

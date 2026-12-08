@@ -55,6 +55,7 @@ spring:
     group:
       test:
         - "dev"
+        - "local-postgres"
 
 server:
   port: 8080
