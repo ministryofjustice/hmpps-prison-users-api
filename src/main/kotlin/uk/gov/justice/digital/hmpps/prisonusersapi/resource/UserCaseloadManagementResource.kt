@@ -127,6 +127,16 @@ class UserCaseloadManagementResource(
         ],
       ),
       ApiResponse(
+        responseCode = "404",
+        description = "User or caseload not found",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
         responseCode = "409",
         description = "Data integrity violation or user lock could not be acquired",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
@@ -204,6 +214,16 @@ class UserCaseloadManagementResource(
         ],
       ),
       ApiResponse(
+        responseCode = "404",
+        description = "User or caseload not found",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
         responseCode = "409",
         description = "Data integrity violation or user lock could not be acquired",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
@@ -223,6 +243,98 @@ class UserCaseloadManagementResource(
     @NotEmpty caseloadIds: List<@NotBlank String>,
   ): UserAccountCaseloadDetail {
     val (userAccountCaseloadDetail, userAccount) = userService.addCaseloadsToUser(username, caseloadIds)
+
+    eventPublishService.publishEvent(
+      eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED,
+      additionalInformation = AdditionalInformation(
+        userId = userAccount.user.userId!!,
+        legacyStaffId = userAccount.user.legacyStaffId,
+        username = userAccount.username,
+      ),
+    )
+
+    return userAccountCaseloadDetail
+  }
+
+  @PreAuthorize("hasRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN')")
+  @PostMapping("/{username}/caseloads/{caseloadId}")
+  @ResponseStatus(HttpStatus.CREATED)
+  @Operation(
+    summary = "Add a caseload to the specified user account",
+    description = "Adds a caseload to a user, caseload must exist. Cannot add an existing caseload to the same user. Requires role ROLE_MAINTAIN_ACCESS_ROLES_ADMIN",
+    security = [SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES_ADMIN")],
+    responses = [
+      ApiResponse(
+        responseCode = "201",
+        description = "User information with caseload details",
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "Incorrect request to add a caseload to a user account",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Incorrect permissions to add a caseload to account",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "User or caseload not found",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+      ApiResponse(
+        responseCode = "409",
+        description = "User already has access to the caseload, or user lock could not be acquired",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ErrorResponse::class),
+          ),
+        ],
+      ),
+    ],
+  )
+  fun addCaseload(
+    @Schema(
+      description = "Username of the account to add caseload",
+      example = "TEST_USER2",
+      required = true,
+    )
+    @PathVariable
+    @Size(max = 30, min = 1, message = "Username must be between 1 and 30")
+    username: String,
+    @Schema(description = "Caseload Id", example = "LEI", required = true)
+    @PathVariable
+    @Size(max = 6, min = 3, message = "Caseload must be between 3 and 6")
+    caseloadId: String,
+  ): UserAccountCaseloadDetail {
+    val (userAccountCaseloadDetail, userAccount) = userService.addCaseloadToUser(username, caseloadId)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED,

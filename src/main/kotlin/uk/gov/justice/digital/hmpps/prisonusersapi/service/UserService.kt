@@ -97,6 +97,12 @@ class UserService(
     Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
   }
 
+  fun addCaseloadToUser(username: String, caseloadId: String): Pair<UserAccountCaseloadDetail, UserAccount> = withLockedUserAccount(username) { userAccount ->
+    addCaseload(userAccount, caseloadId)
+    userAccountRepository.save(userAccount)
+    Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
+  }
+
   private fun <T> withLockedUserAccount(username: String, action: (UserAccount) -> T): T {
     val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
       .orElseThrow(UserNotFoundException("User $username not found"))
