@@ -10,7 +10,8 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserCaseloadMemberId
 @Repository
 interface UserCaseloadMemberRepository : JpaRepository<UserCaseloadMember, UserCaseloadMemberId> {
   fun findAllByIdUsernameIn(usernames: Collection<String>): List<UserCaseloadMember>
-  fun deleteAllByIdUsernameIn(usernames: Collection<String>)
+
+  fun deleteAllByUserAccountUsernameAndCaseloadId(username: String, caseloadId: String)
 
   @Query(
     """
