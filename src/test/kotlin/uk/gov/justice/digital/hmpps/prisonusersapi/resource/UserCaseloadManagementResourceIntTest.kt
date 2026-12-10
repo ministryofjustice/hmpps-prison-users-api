@@ -8,17 +8,27 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
+import org.springframework.transaction.support.TransactionTemplate
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.TestConfig.Companion.FIXED_TIME
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.SqsIntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.UserLockHelper
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserCaseloadMember
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserCaseloadMemberId
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.CaseloadRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMemberRepository
 import uk.gov.justice.hmpps.sqs.countMessagesOnQueue
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.UUID
 
 class UserCaseloadManagementResourceIntTest(
   @Autowired private val dataBuilder: DataBuilder,
   @Autowired private val userAccountRepository: UserAccountRepository,
+  @Autowired private val userCaseloadMemberRepository: UserCaseloadMemberRepository,
+  @Autowired private val caseloadRepository: CaseloadRepository,
+  @Autowired private val transactionTemplate: TransactionTemplate,
   @Autowired private val userLockHelper: UserLockHelper,
 ) : SqsIntegrationTestBase() {
 
@@ -746,6 +756,278 @@ class UserCaseloadManagementResourceIntTest(
     }
 
     private fun assertNoDomainEventsPublished() {
+      assertThat(testDomainEventQueue.sqsClient.countMessagesOnQueue(testDomainEventQueue.queueUrl).get()).isZero()
+    }
+  }
+
+  @DisplayName("DELETE /users/{username}/caseloads/{caseloadId}")
+  @Nested
+  inner class RemoveCaseload {
+    private var legacyStaffId: Long = 0
+    private lateinit var userId: UUID
+
+    @BeforeEach
+    fun createUsers() {
+      val account = dataBuilder.generalUser()
+        .username("CASELOAD_USER1")
+        .atPrisons("BXI", "WWI", "LEI")
+        .buildAndSave()
+      legacyStaffId = account.user.legacyStaffId
+      userId = account.user.userId!!
+
+      dataBuilder.generalUser()
+        .username("CASELOAD_USER2")
+        .legacyStaffId(654321)
+        .atPrisons("BXI", "WWI")
+        .buildAndSave()
+
+      addCaseloadMember("CASELOAD_USER1", "WWI")
+      addCaseloadMember("CASELOAD_USER1", "LEI")
+      addCaseloadMember("CASELOAD_USER2", "WWI")
+    }
+
+    @AfterEach
+    fun deleteUsers() = dataBuilder.deleteAll()
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `requires authentication`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+          .exchange()
+          .expectStatus().isUnauthorized
+
+        assertAccountUnchanged()
+      }
+
+      @Test
+      fun `forbidden without a role`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+          .headers(setAuthorisation(roles = emptyList()))
+          .exchange()
+          .expectStatus().isForbidden
+
+        assertAccountUnchanged()
+      }
+
+      @Test
+      fun `forbidden with maintain roles without admin`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES")))
+          .exchange()
+          .expectStatus().isForbidden
+
+        assertAccountUnchanged()
+      }
+
+      @Test
+      fun `forbidden with a read only role`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+          .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+          .exchange()
+          .expectStatus().isForbidden
+
+        assertAccountUnchanged()
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `username must not exceed 30 characters`() {
+        assertInvalidRequest("/users/${"A".repeat(31)}/caseloads/WWI", "Username must be between 1 and 30")
+      }
+
+      @Test
+      fun `caseload id must be at least 3 characters`() {
+        assertInvalidRequest("/users/CASELOAD_USER1/caseloads/WW", "Caseload must be between 3 and 6")
+      }
+
+      @Test
+      fun `caseload id must not exceed 6 characters`() {
+        assertInvalidRequest("/users/CASELOAD_USER1/caseloads/ABCDEFG", "Caseload must be between 3 and 6")
+      }
+
+      private fun assertInvalidRequest(uri: String, message: String) {
+        webTestClient.delete().uri(uri)
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.userMessage").value<String> { assertThat(it).contains(message) }
+
+        assertAccountUnchanged()
+      }
+    }
+
+    @Nested
+    inner class Failure {
+      @Test
+      fun `user not found`() {
+        webTestClient.delete().uri("/users/NOT_FOUND/caseloads/WWI")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isNotFound
+          .expectBody()
+          .jsonPath("$.developerMessage").isEqualTo("User NOT_FOUND not found")
+
+        assertAccountUnchanged()
+      }
+
+      @Test
+      fun `unknown caseload`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/ZZZZZZ")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isNotFound
+          .expectBody()
+          .jsonPath("$.developerMessage").isEqualTo("Caseload ZZZZZZ not found")
+
+        assertAccountUnchanged()
+      }
+
+      @Test
+      fun `caseload not accessible to user`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/MDI")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: Caseload cannot be removed as user does not have MDI in their accessible caseloads")
+          .jsonPath("$.developerMessage").isEqualTo("Caseload cannot be removed as user does not have MDI in their accessible caseloads")
+
+        assertAccountUnchanged()
+      }
+
+      @Test
+      fun `waits for a concurrent lock on the user before updating`() {
+        userLockHelper.assertWaitsForUserLock(legacyStaffId) {
+          webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+            .exchange()
+            .expectStatus().isOk
+        }
+
+        assertThat(accessibleCaseloadIds()).containsExactlyInAnyOrder("BXI", "LEI")
+        assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactly("LEI")
+      }
+
+      @Test
+      fun `returns conflict and leaves account unchanged when the lock wait times out`() {
+        userLockHelper.whileUserLockHeld(legacyStaffId) {
+          webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+            .exchange()
+            .expectStatus().isEqualTo(409)
+            .expectBody()
+            .jsonPath("$.status").isEqualTo(409)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
+        }
+
+        assertAccountUnchanged()
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `admin can remove a caseload and its caseload member record and publish event`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/WWI")
+          .headers(setAuthorisation(username = "CASELOAD_ADMIN", roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.username").isEqualTo("CASELOAD_USER1")
+          .jsonPath("$.active").isEqualTo(true)
+          .jsonPath("$.accountType").isEqualTo("GENERAL")
+          .jsonPath("$.activeCaseload.id").isEqualTo("BXI")
+          .jsonPath("$.caseloads.length()").isEqualTo(2)
+          .jsonPath("$.caseloads[?(@.id == 'BXI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'LEI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'WWI')]").doesNotExist()
+
+        val account = userAccountRepository.findAllByUserUserId(userId).single()
+        assertThat(account.activeCaseload?.id).isEqualTo("BXI")
+        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "LEI")
+        assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
+        assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
+
+        assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactly("LEI")
+        assertOtherUserUnchanged()
+
+        assertAccessibleCaseloadsUpdatedEventPublished()
+      }
+
+      @Test
+      fun `admin can remove a caseload that has no caseload member record and publish event`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/BXI")
+          .headers(setAuthorisation(username = "CASELOAD_ADMIN", roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.username").isEqualTo("CASELOAD_USER1")
+          .jsonPath("$.caseloads.length()").isEqualTo(2)
+          .jsonPath("$.caseloads[?(@.id == 'WWI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'LEI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'BXI')]").doesNotExist()
+
+        val account = userAccountRepository.findAllByUserUserId(userId).single()
+        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("WWI", "LEI")
+        assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
+        assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
+
+        assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactlyInAnyOrder("WWI", "LEI")
+        assertOtherUserUnchanged()
+
+        assertAccessibleCaseloadsUpdatedEventPublished()
+      }
+
+      private fun assertAccessibleCaseloadsUpdatedEventPublished() {
+        val event = getDomainEvents().single()
+        assertThat(event.eventType).isEqualTo("prison-users.user.accessible.caseloads.updated")
+        assertThat(event.additionalInformation?.userId).isEqualTo(userId)
+        assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
+        assertThat(event.additionalInformation?.username).isEqualTo("CASELOAD_USER1")
+        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated")
+        assertThat(event.version).isEqualTo(1)
+      }
+    }
+
+    private fun addCaseloadMember(username: String, caseloadId: String) {
+      transactionTemplate.executeWithoutResult {
+        userCaseloadMemberRepository.save(
+          UserCaseloadMember(
+            id = UserCaseloadMemberId(username = username, caseloadId = caseloadId),
+            caseload = caseloadRepository.findById(caseloadId).orElseThrow(),
+            userAccount = userAccountRepository.findById(username).orElseThrow(),
+            startDate = LocalDate.of(2024, 1, 1),
+            active = true,
+            createdBy = "TEST",
+            createdTimestamp = LocalDateTime.of(2024, 1, 1, 0, 0),
+          ),
+        )
+      }
+    }
+
+    private fun accessibleCaseloadIds(username: String = "CASELOAD_USER1") = userAccountRepository.findAllByUserUserId(userAccountRepository.findById(username).orElseThrow().user.userId!!)
+      .single().userAccessibleCaseloads.map { it.id.caseloadId }
+
+    private fun caseloadMemberIds(username: String) = userCaseloadMemberRepository.findAllByIdUsernameIn(listOf(username)).map { it.id.caseloadId }
+
+    private fun assertOtherUserUnchanged() {
+      assertThat(accessibleCaseloadIds("CASELOAD_USER2")).containsExactlyInAnyOrder("BXI", "WWI")
+      assertThat(caseloadMemberIds("CASELOAD_USER2")).containsExactly("WWI")
+    }
+
+    private fun assertAccountUnchanged() {
+      val account = userAccountRepository.findAllByUserUserId(userId).single()
+      assertThat(account.activeCaseload?.id).isEqualTo("BXI")
+      assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI", "LEI")
+      assertThat(account.modifiedBy).isNull()
+      assertThat(account.modifiedTimestamp).isNull()
+      assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactlyInAnyOrder("WWI", "LEI")
+      assertOtherUserUnchanged()
       assertThat(testDomainEventQueue.sqsClient.countMessagesOnQueue(testDomainEventQueue.queueUrl).get()).isZero()
     }
   }
