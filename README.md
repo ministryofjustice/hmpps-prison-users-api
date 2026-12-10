@@ -45,77 +45,10 @@ This service publishes a number of domain events to the HMPPS domain event bus, 
 
 - `prison-users.user.account.unlocked` domain event raised when a prison system user is unlocked.
 - `prison-users.user.name.updated` domain event raised when a prison system user's name is updated.
-
-### Publish -> prison-users.user.account.unlocked
-The message is published via amazon sns. The payload is defined below.
-```json
-{
-   "eventType": "prison-users.user.account.unlocked",
-   "occurredAt": "2021-02-08T14:41:11.526762Z", // ISO offset date time when the event occurred
-   "version": 1, 
-   "description": "Prison user account has been unlocked",   
-   "additionalInformation": { "userId": "11111111-2222-3333-4444-555555555555", "legacyStaffId": "12345", "username": "ATURNER_GEN" }
-}
-```
-### Publish -> prison-users.user.name.updated
-The message is published via amazon sns. The payload is defined below.
-```json
-{
-   "eventType": "prison-users.user.name.updated",
-   "occurredAt": "2021-02-08T14:41:11.526762Z", // ISO offset date time when the event occurred
-   "version": 1, 
-   "description": "Prison user name has been updated",   
-   "additionalInformation": { "userId": "11111111-2222-3333-4444-555555555555", "legacyStaffId": "12345", "username": "ATURNER_GEN" }
-}
-```
-
-### Publish -> prison-users.user.email.updated
-The message is published via amazon sns. The payload is defined below.
-```json
-{
-   "eventType": "prison-users.user.email.updated",
-   "occurredAt": "2021-02-08T14:41:11.526762Z", // ISO offset date time when the event occurred
-   "version": 1, 
-   "description": "Prison user email has been updated",   
-   "additionalInformation": { "userId": "11111111-2222-3333-4444-555555555555", "legacyStaffId": "12345", "username": "ATURNER_GEN" }
-}
-```
-
-### Publish -> prison-users.user.logon.date.recorded
-The message is published via amazon sns. The payload is defined below.
-```json
-{
-   "eventType": "prison-users.user.logon.date.recorded",
-   "occurredAt": "2021-02-08T14:41:11.526762Z", // ISO offset date time when the event occurred
-   "version": 1, 
-   "description": "Prison user logon date has been recorded",   
-   "additionalInformation": { "userId": "11111111-2222-3333-4444-555555555555", "legacyStaffId": "12345", "username": "ATURNER_GEN" }
-}
-```
-
-### Publish -> prison-users.user.active.caseload.updated
-The message is published via amazon sns. The payload is defined below.
-```json
-{
-   "eventType": "prison-users.user.active.caseload.updated",
-   "occurredAt": "2021-02-08T14:41:11.526762Z", // ISO offset date time when the event occurred
-   "version": 1, 
-   "description": "Prison user active caseload has been updated",
-   "additionalInformation": { "userId": "11111111-2222-3333-4444-555555555555", "legacyStaffId": "12345", "username": "ATURNER_GEN" }
-}
-```
-
-### Publish -> prison-users.user.accessible.caseloads.updated
-The message is published via amazon sns. The payload is defined below.
-```json
-{
-   "eventType": "prison-users.user.accessible.caseloads.updated",
-   "occurredAt": "2021-02-08T14:41:11.526762Z", // ISO offset date time when the event occurred
-   "version": 1, 
-   "description": "Prison user accessible caseloads has been updated",
-   "additionalInformation": { "userId": "11111111-2222-3333-4444-555555555555", "legacyStaffId": "12345", "username": "ATURNER_GEN" }
-}
-```
+- `prison-users.user.email.updated` domain event raised when a prison system user's email is updated.
+- `prison-users.user.logon.date.recorded` domain event raised when a prison system user's logon date is recorded.
+- `prison-users.user.active.caseload.updated` domain event raised when a prison system user's active caseload is updated.
+- `prison-users.user.accessible.caseloads.updated` domain event raised when a prison system user's accessible caseloads are updated, may also include active caseload update.
 
 ## Running the application locally
 

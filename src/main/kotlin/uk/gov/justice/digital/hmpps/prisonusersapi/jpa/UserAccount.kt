@@ -20,6 +20,7 @@ import org.hibernate.envers.NotAudited
 import org.hibernate.envers.RelationTargetAuditMode
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.ActiveCaseloadNotInUserAccessibleCaseloadsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccessibleCaseloadAlreadyExistsException
 import java.time.LocalDateTime
 
@@ -132,6 +133,16 @@ data class UserAccount(
     }
 
     userAccessibleCaseloads.add(UserAccessibleCaseload(UserAccessibleCaseloadId(username, caseload.id), caseload, this, createdBy, createdTimestamp))
+  }
+
+  fun removeUserAccessibleCaseload(caseload: Caseload) {
+    if (!userAccessibleCaseloads.removeIf { it.caseload.id == caseload.id }) {
+      throw ActiveCaseloadNotInUserAccessibleCaseloadsException("Caseload cannot be removed as user does not have ${caseload.id} in their accessible caseloads")
+    }
+
+    if (activeCaseload?.id == caseload.id) {
+      activeCaseload = null
+    }
   }
 
   override fun equals(other: Any?): Boolean {

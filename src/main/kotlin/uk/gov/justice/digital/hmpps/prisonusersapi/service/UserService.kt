@@ -103,6 +103,12 @@ class UserService(
     Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
   }
 
+  fun removeCaseloadFromUser(username: String, caseloadId: String): Pair<UserAccountCaseloadDetail, UserAccount> = withLockedUserAccount(username) { userAccount ->
+    removeCaseload(userAccount, caseloadId)
+    userAccountRepository.save(userAccount)
+    Pair(userAccount.toUserAccountCaseloadDetail(removeDpsCaseload = true), userAccount)
+  }
+
   private fun <T> withLockedUserAccount(username: String, action: (UserAccount) -> T): T {
     val legacyStaffId = userAccountRepository.findLegacyStaffIdByUsername(username)
       .orElseThrow(UserNotFoundException("User $username not found"))
@@ -118,7 +124,20 @@ class UserService(
     val caseload = caseloadRepository.findByIdOrNull(caseloadId)
       ?: throw CaseloadNotFoundException("Caseload $caseloadId not found")
 
-    userAccount.addUserAccessibleCaseload(caseload, hmppsAuthenticationHolder.principal, LocalDateTime.now(clock))
+    val now = LocalDateTime.now(clock)
+    userAccount.addUserAccessibleCaseload(caseload, hmppsAuthenticationHolder.principal, now)
+    userAccount.modifiedBy = hmppsAuthenticationHolder.principal
+    userAccount.modifiedTimestamp = now
+  }
+
+  private fun removeCaseload(userAccount: UserAccount, caseloadId: String) {
+    val caseload = caseloadRepository.findByIdOrNull(caseloadId)
+      ?: throw CaseloadNotFoundException("Caseload $caseloadId not found")
+
+    userAccount.removeUserAccessibleCaseload(caseload)
+    userAccount.modifiedBy = hmppsAuthenticationHolder.principal
+    userAccount.modifiedTimestamp = LocalDateTime.now(clock)
+    userCaseloadMemberRepository.deleteAllByUserAccountUsernameAndCaseloadId(userAccount.username, caseloadId)
   }
 
   private fun updateActiveCaseload(userAccount: UserAccount, defaultCaseloadId: String): UserAccount {
