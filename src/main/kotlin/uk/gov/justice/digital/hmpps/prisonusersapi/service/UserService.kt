@@ -124,7 +124,10 @@ class UserService(
     val caseload = caseloadRepository.findByIdOrNull(caseloadId)
       ?: throw CaseloadNotFoundException("Caseload $caseloadId not found")
 
-    userAccount.addUserAccessibleCaseload(caseload, hmppsAuthenticationHolder.principal, LocalDateTime.now(clock))
+    val now = LocalDateTime.now(clock)
+    userAccount.addUserAccessibleCaseload(caseload, hmppsAuthenticationHolder.principal, now)
+    userAccount.modifiedBy = hmppsAuthenticationHolder.principal
+    userAccount.modifiedTimestamp = now
   }
 
   private fun removeCaseload(userAccount: UserAccount, caseloadId: String) {

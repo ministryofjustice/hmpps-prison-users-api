@@ -536,6 +536,8 @@ class UserCaseloadManagementResourceIntTest(
         val account = userAccountRepository.findAllByUserUserId(userId).single()
         assertThat(account.activeCaseload?.id).isEqualTo("BXI")
         assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI", "LEI", "MDI")
+        assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
+        assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
         account.userAccessibleCaseloads.filter { it.id.caseloadId in listOf("LEI", "MDI") }.forEach {
           assertThat(it.createdBy).isEqualTo("CASELOAD_ADMIN")
           assertThat(it.createdTimestamp).isEqualTo(FIXED_TIME)
@@ -731,6 +733,8 @@ class UserCaseloadManagementResourceIntTest(
         val account = userAccountRepository.findAllByUserUserId(userId).single()
         assertThat(account.activeCaseload?.id).isEqualTo("BXI")
         assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI", "LEI")
+        assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
+        assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
         with(account.userAccessibleCaseloads.single { it.id.caseloadId == "LEI" }) {
           assertThat(createdBy).isEqualTo("CASELOAD_ADMIN")
           assertThat(createdTimestamp).isEqualTo(FIXED_TIME)
