@@ -546,7 +546,7 @@ class UserCaseloadManagementResourceIntTest(
         assertThat(event.additionalInformation?.userId).isEqualTo(userId)
         assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
         assertThat(event.additionalInformation?.username).isEqualTo("CASELOAD_USER1")
-        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated")
+        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated, can also include active caseload update")
         assertThat(event.version).isEqualTo(1)
       }
     }
@@ -741,7 +741,7 @@ class UserCaseloadManagementResourceIntTest(
         assertThat(event.additionalInformation?.userId).isEqualTo(userId)
         assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
         assertThat(event.additionalInformation?.username).isEqualTo("CASELOAD_USER1")
-        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated")
+        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated, can also include active caseload update")
         assertThat(event.version).isEqualTo(1)
       }
     }
@@ -770,7 +770,7 @@ class UserCaseloadManagementResourceIntTest(
     fun createUsers() {
       val account = dataBuilder.generalUser()
         .username("CASELOAD_USER1")
-        .atPrisons("BXI", "WWI", "LEI")
+        .atPrisons("BXI", "WWI", "LEI", "MDI")
         .buildAndSave()
       legacyStaffId = account.user.legacyStaffId
       userId = account.user.userId!!
@@ -888,14 +888,14 @@ class UserCaseloadManagementResourceIntTest(
 
       @Test
       fun `caseload not accessible to user`() {
-        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/MDI")
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/PVI")
           .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
           .exchange()
           .expectStatus().isBadRequest
           .expectBody()
           .jsonPath("$.status").isEqualTo(400)
-          .jsonPath("$.userMessage").isEqualTo("Validation failure: Caseload cannot be removed as user does not have MDI in their accessible caseloads")
-          .jsonPath("$.developerMessage").isEqualTo("Caseload cannot be removed as user does not have MDI in their accessible caseloads")
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: Caseload cannot be removed as user does not have PVI in their accessible caseloads")
+          .jsonPath("$.developerMessage").isEqualTo("Caseload cannot be removed as user does not have PVI in their accessible caseloads")
 
         assertAccountUnchanged()
       }
@@ -909,7 +909,7 @@ class UserCaseloadManagementResourceIntTest(
             .expectStatus().isOk
         }
 
-        assertThat(accessibleCaseloadIds()).containsExactlyInAnyOrder("BXI", "LEI")
+        assertThat(accessibleCaseloadIds()).containsExactlyInAnyOrder("BXI", "LEI", "MDI")
         assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactly("LEI")
       }
 
@@ -942,14 +942,15 @@ class UserCaseloadManagementResourceIntTest(
           .jsonPath("$.active").isEqualTo(true)
           .jsonPath("$.accountType").isEqualTo("GENERAL")
           .jsonPath("$.activeCaseload.id").isEqualTo("BXI")
-          .jsonPath("$.caseloads.length()").isEqualTo(2)
+          .jsonPath("$.caseloads.length()").isEqualTo(3)
           .jsonPath("$.caseloads[?(@.id == 'BXI')]").exists()
           .jsonPath("$.caseloads[?(@.id == 'LEI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'MDI')]").exists()
           .jsonPath("$.caseloads[?(@.id == 'WWI')]").doesNotExist()
 
         val account = userAccountRepository.findAllByUserUserId(userId).single()
         assertThat(account.activeCaseload?.id).isEqualTo("BXI")
-        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "LEI")
+        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "LEI", "MDI")
         assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
         assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
 
@@ -961,19 +962,49 @@ class UserCaseloadManagementResourceIntTest(
 
       @Test
       fun `admin can remove a caseload that has no caseload member record and publish event`() {
+        webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/MDI")
+          .headers(setAuthorisation(username = "CASELOAD_ADMIN", roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.username").isEqualTo("CASELOAD_USER1")
+          .jsonPath("$.activeCaseload.id").isEqualTo("BXI")
+          .jsonPath("$.caseloads.length()").isEqualTo(3)
+          .jsonPath("$.caseloads[?(@.id == 'BXI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'WWI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'LEI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'MDI')]").doesNotExist()
+
+        val account = userAccountRepository.findAllByUserUserId(userId).single()
+        assertThat(account.activeCaseload?.id).isEqualTo("BXI")
+        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI", "LEI")
+        assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
+        assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
+
+        assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactlyInAnyOrder("WWI", "LEI")
+        assertOtherUserUnchanged()
+
+        assertAccessibleCaseloadsUpdatedEventPublished()
+      }
+
+      @Test
+      fun `removing the active caseload clears the active caseload and publishes event`() {
         webTestClient.delete().uri("/users/CASELOAD_USER1/caseloads/BXI")
           .headers(setAuthorisation(username = "CASELOAD_ADMIN", roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
           .exchange()
           .expectStatus().isOk
           .expectBody()
           .jsonPath("$.username").isEqualTo("CASELOAD_USER1")
-          .jsonPath("$.caseloads.length()").isEqualTo(2)
+          .jsonPath("$.activeCaseload").doesNotExist()
+          .jsonPath("$.caseloads.length()").isEqualTo(3)
           .jsonPath("$.caseloads[?(@.id == 'WWI')]").exists()
           .jsonPath("$.caseloads[?(@.id == 'LEI')]").exists()
+          .jsonPath("$.caseloads[?(@.id == 'MDI')]").exists()
           .jsonPath("$.caseloads[?(@.id == 'BXI')]").doesNotExist()
 
         val account = userAccountRepository.findAllByUserUserId(userId).single()
-        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("WWI", "LEI")
+        assertThat(account.activeCaseload).isNull()
+        assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("WWI", "LEI", "MDI")
         assertThat(account.modifiedBy).isEqualTo("CASELOAD_ADMIN")
         assertThat(account.modifiedTimestamp).isEqualTo(FIXED_TIME)
 
@@ -989,7 +1020,7 @@ class UserCaseloadManagementResourceIntTest(
         assertThat(event.additionalInformation?.userId).isEqualTo(userId)
         assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
         assertThat(event.additionalInformation?.username).isEqualTo("CASELOAD_USER1")
-        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated")
+        assertThat(event.description).isEqualTo("CASELOAD_USER1 Prison user accessible caseloads have been updated, can also include active caseload update")
         assertThat(event.version).isEqualTo(1)
       }
     }
@@ -1023,7 +1054,7 @@ class UserCaseloadManagementResourceIntTest(
     private fun assertAccountUnchanged() {
       val account = userAccountRepository.findAllByUserUserId(userId).single()
       assertThat(account.activeCaseload?.id).isEqualTo("BXI")
-      assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI", "LEI")
+      assertThat(account.userAccessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("BXI", "WWI", "LEI", "MDI")
       assertThat(account.modifiedBy).isNull()
       assertThat(account.modifiedTimestamp).isNull()
       assertThat(caseloadMemberIds("CASELOAD_USER1")).containsExactlyInAnyOrder("WWI", "LEI")

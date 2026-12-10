@@ -353,7 +353,7 @@ class UserCaseloadManagementResource(
   @DeleteMapping("/{username}/caseloads/{caseloadId}")
   @Operation(
     summary = "Remove a caseload from a user",
-    description = "The user must already have the caseload to be removed. Requires role ROLE_MAINTAIN_ACCESS_ROLES_ADMIN",
+    description = "The user must already have the caseload to be removed. If it is the user's active caseload, the active caseload is cleared. Requires role ROLE_MAINTAIN_ACCESS_ROLES_ADMIN",
     security = [SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES_ADMIN")],
     responses = [
       ApiResponse(

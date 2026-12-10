@@ -136,13 +136,14 @@ data class UserAccount(
   }
 
   fun removeUserAccessibleCaseload(caseload: Caseload) {
-    val userCaseload = userAccessibleCaseloads.firstOrNull { it.caseload.id == caseload.id }
-      ?: throw ActiveCaseloadNotInUserAccessibleCaseloadsException("Caseload cannot be removed as user does not have ${caseload.id} in their accessible caseloads")
+    if (!userAccessibleCaseloads.removeIf { it.caseload.id == caseload.id }) {
+      throw ActiveCaseloadNotInUserAccessibleCaseloadsException("Caseload cannot be removed as user does not have ${caseload.id} in their accessible caseloads")
+    }
 
-    userAccessibleCaseloads.removeIf { it.caseload.id == caseload.id }
+    if (activeCaseload?.id == caseload.id) {
+      activeCaseload = null
+    }
   }
-
-  private fun isUserGroupCaseload(caseload: Caseload) = (accountType == UsageType.GENERAL) && !caseload.isDpsCaseload()
 
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
