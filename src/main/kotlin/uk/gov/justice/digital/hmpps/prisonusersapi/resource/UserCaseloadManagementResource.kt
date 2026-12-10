@@ -402,7 +402,7 @@ class UserCaseloadManagementResource(
       ),
       ApiResponse(
         responseCode = "409",
-        description = "User already has access to the caseload, or user lock could not be acquired",
+        description = "User lock could not be acquired",
         content = [
           Content(
             mediaType = "application/json",
