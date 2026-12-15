@@ -13,6 +13,7 @@
   - `POST /users/basic/find-by-usernames` in `resource/UserResource.kt`
   - `GET /users/{username}` in `resource/UserResource.kt`
   - `GET /users/{username}/administered-by/{localAdministratorUsername}` in `resource/UserResource.kt`
+  - `POST /users/local-admin-account` in `resource/UserAccountResource.kt` (requires `ROLE_CREATE_USER`; stores the username in uppercase and creates an ACTIVE user with a new legacy staff id from `legacy_staff_id_seq`, a primary email, an OPEN `ADMIN` account and an active `user_caseload_administrators` row for the `localAdminGroup` caseload; returns 201 with `UserAccountDetails`, 400 if the username already exists, or 404 if the `localAdminGroup` caseload does not exist)
   - `GET /users/{username}/caseloads` in `resource/UserCaseloadManagementResource.kt`
   - `PUT /users/{username}/default-caseload/{defaultCaseloadId}` and `POST /users/{username}/caseloads` in `resource/UserCaseloadManagementResource.kt`
   - `GET /reference-data/caseloads` in `resource/ReferenceDataResource.kt`

@@ -7,6 +7,7 @@ import jakarta.persistence.Table
 import org.hibernate.Hibernate
 
 const val DPS_CASELOAD = "NWEB"
+const val CENTRAL_ADMIN_CASELOAD = "CADM_I"
 
 @Entity
 @Table(name = "caseloads")

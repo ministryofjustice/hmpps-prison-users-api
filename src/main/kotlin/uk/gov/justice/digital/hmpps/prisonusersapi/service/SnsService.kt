@@ -114,4 +114,8 @@ enum class PrisonUserDomainEventType(
     "prison-users.user.accessible.caseloads.updated",
     "Prison user accessible caseloads have been updated, can also include active caseload update",
   ),
+  USER_LOCAL_ADMIN_USER_CREATED(
+    "prison-users.user.local.admin.user.created",
+    "Prison user local admin user has been created",
+  ),
 }
