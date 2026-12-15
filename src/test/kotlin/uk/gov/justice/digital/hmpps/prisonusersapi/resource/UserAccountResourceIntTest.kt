@@ -159,6 +159,16 @@ class UserAccountResourceIntTest(
       }
 
       @Test
+      fun `email must not be empty`() {
+        assertInvalidRequest(request(email = ""), "email must not be blank")
+      }
+
+      @Test
+      fun `email must not be blank`() {
+        assertInvalidRequest(request(email = "   "), "email Not a valid email address, email must not be blank")
+      }
+
+      @Test
       fun `email must be a valid email address`() {
         assertInvalidRequest(request(email = "not-an-email"), "email Not a valid email address")
       }

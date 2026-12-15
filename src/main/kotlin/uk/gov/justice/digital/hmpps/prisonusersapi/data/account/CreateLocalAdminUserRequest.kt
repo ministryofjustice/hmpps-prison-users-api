@@ -47,6 +47,7 @@ data class CreateLocalAdminUserRequest(
   @field:Email(
     message = "Not a valid email address",
   )
+  @NotBlank
   val email: String,
 
   @Schema(
