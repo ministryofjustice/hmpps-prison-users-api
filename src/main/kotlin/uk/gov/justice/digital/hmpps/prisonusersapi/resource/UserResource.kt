@@ -18,13 +18,13 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserService
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserQueryService
 
 @RestController
 @Validated
 @RequestMapping("/users", produces = [MediaType.APPLICATION_JSON_VALUE])
 class UserResource(
-  private val userService: UserService,
+  private val userQueryService: UserQueryService,
 ) {
   @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_MANAGE_NOMIS_USER_ACCOUNT', 'ROLE_VIEW_NOMIS_STAFF_DETAILS')")
   @GetMapping("/basic/{username}")
@@ -66,7 +66,7 @@ class UserResource(
     @Schema(description = "Username", example = "testuser1", required = true)
     @PathVariable
     username: String,
-  ) = userService.findUserBasicDetails(username)
+  ) = userQueryService.findUserBasicDetails(username)
 
   @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_MANAGE_NOMIS_USER_ACCOUNT', 'ROLE_VIEW_NOMIS_STAFF_DETAILS')")
   @PostMapping("/basic/find-by-usernames")
@@ -103,7 +103,7 @@ class UserResource(
     @Schema(description = "Usernames", example = "[\"username1\",\"username2\"]", required = true)
     @RequestBody
     usernames: List<String>,
-  ) = userService.findUserBasicDetails(usernames)
+  ) = userQueryService.findUserBasicDetails(usernames)
 
   @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_MANAGE_NOMIS_USER_ACCOUNT', 'ROLE_VIEW_NOMIS_STAFF_DETAILS')")
   @GetMapping("/{username}")
@@ -147,7 +147,7 @@ class UserResource(
     username: String,
   ): UserAccountDetails {
     log.info("Fetching user details for : {}", username)
-    val userDetail = userService.findByUsername(username)
+    val userDetail = userQueryService.findByUsername(username)
     log.info("Returning user details for : {}", username)
     return userDetail
   }
@@ -183,7 +183,7 @@ class UserResource(
     @Schema(description = "Local administrator's username", example = "testlsa1", required = true)
     @PathVariable
     localAdministratorUsername: String,
-  ): UserAdministeredBy = userService.isAdministeredBy(username, localAdministratorUsername)
+  ): UserAdministeredBy = userQueryService.isAdministeredBy(username, localAdministratorUsername)
 
   companion object {
     private val log = LoggerFactory.getLogger(UserResource::class.java)

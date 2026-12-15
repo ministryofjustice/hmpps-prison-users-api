@@ -26,13 +26,13 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.AdditionalInformation
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.EventPublishService
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.PrisonUserDomainEventType
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserService
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccountManagementService
 
 @RestController
 @Validated
 @RequestMapping("/users", produces = [MediaType.APPLICATION_JSON_VALUE])
 class UserManagementResource(
-  private val userService: UserService,
+  private val userAccountManagementService: UserAccountManagementService,
   private val eventPublishService: EventPublishService,
 ) {
 
@@ -76,7 +76,7 @@ class UserManagementResource(
     @Size(max = 30, min = 1, message = "username must be between 1 and 30")
     username: String,
   ) {
-    val userAccount = userService.unlockUser(username)
+    val userAccount = userAccountManagementService.unlockUser(username)
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_UNLOCKED,
       additionalInformation = AdditionalInformation(
@@ -129,7 +129,7 @@ class UserManagementResource(
     @Schema(description = "Staff name details", required = true) @RequestBody @Valid
     nameDetails: NameDetail,
   ): UserDetails {
-    val (userDetails, userAccount) = userService.updateFirstAndLastName(
+    val (userDetails, userAccount) = userAccountManagementService.updateFirstAndLastName(
       username = username,
       firstName = nameDetails.firstName,
       lastName = nameDetails.lastName,
@@ -191,7 +191,7 @@ class UserManagementResource(
     @RequestBody
     email: String,
   ): UserDetails {
-    val (userDetails, userAccount) = userService.updateEmail(
+    val (userDetails, userAccount) = userAccountManagementService.updateEmail(
       username = username,
       email = email,
     )
@@ -253,7 +253,7 @@ class UserManagementResource(
     @Size(max = 30, min = 1, message = "username must be between 1 and 30")
     username: String,
   ) {
-    val userAccount = userService.recordLogonDate(username)
+    val userAccount = userAccountManagementService.recordLogonDate(username)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_LOGON_DATE_RECORDED,

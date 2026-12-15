@@ -26,13 +26,13 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountCaseloadDetai
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.AdditionalInformation
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.EventPublishService
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.PrisonUserDomainEventType
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserService
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserCaseloadService
 
 @RestController
 @Validated
 @RequestMapping("/users", produces = [MediaType.APPLICATION_JSON_VALUE])
 class UserCaseloadManagementResource(
-  private val userService: UserService,
+  private val userCaseloadService: UserCaseloadService,
   private val eventPublishService: EventPublishService,
 ) {
 
@@ -84,7 +84,7 @@ class UserCaseloadManagementResource(
     @Schema(description = "Username", example = "TEST_USER1", required = true)
     @PathVariable
     username: String,
-  ): UserAccountCaseloadDetail = userService.getCaseloads(username)
+  ): UserAccountCaseloadDetail = userCaseloadService.getCaseloads(username)
 
   @PreAuthorize("hasRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN') or hasRole('ROLE_MAINTAIN_ACCESS_ROLES')")
   @PutMapping("/{username}/default-caseload/{defaultCaseloadId}")
@@ -158,7 +158,7 @@ class UserCaseloadManagementResource(
     @Size(max = 6, min = 3, message = "Caseload must be between 3 and 6")
     defaultCaseloadId: String,
   ): UserAccountCaseloadDetail {
-    val (userAccountCaseloadDetail, userAccount) = userService.setActiveCaseload(username, defaultCaseloadId)
+    val (userAccountCaseloadDetail, userAccount) = userCaseloadService.setActiveCaseload(username, defaultCaseloadId)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACTIVE_CASELOAD_UPDATED,
@@ -243,7 +243,7 @@ class UserCaseloadManagementResource(
     @RequestBody
     @NotEmpty caseloadIds: List<@NotBlank String>,
   ): UserAccountCaseloadDetail {
-    val (userAccountCaseloadDetail, userAccount) = userService.addCaseloadsToUser(username, caseloadIds)
+    val (userAccountCaseloadDetail, userAccount) = userCaseloadService.addCaseloadsToUser(username, caseloadIds)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED,
@@ -335,7 +335,7 @@ class UserCaseloadManagementResource(
     @Size(max = 6, min = 3, message = "Caseload must be between 3 and 6")
     caseloadId: String,
   ): UserAccountCaseloadDetail {
-    val (userAccountCaseloadDetail, userAccount) = userService.addCaseloadToUser(username, caseloadId)
+    val (userAccountCaseloadDetail, userAccount) = userCaseloadService.addCaseloadToUser(username, caseloadId)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED,
@@ -426,7 +426,7 @@ class UserCaseloadManagementResource(
     @Size(max = 6, min = 3, message = "Caseload must be between 3 and 6")
     caseloadId: String,
   ): UserAccountCaseloadDetail {
-    val (userAccountCaseloadDetail, userAccount) = userService.removeCaseloadFromUser(username, caseloadId)
+    val (userAccountCaseloadDetail, userAccount) = userCaseloadService.removeCaseloadFromUser(username, caseloadId)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED,

@@ -102,7 +102,3 @@ class MigrateService(
     }
   }
 }
-
-class UserAlreadyExistsException(message: String?) : RuntimeException(message)
-
-class UsernameAlreadyInUseException(message: String?) : RuntimeException(message)

@@ -19,14 +19,14 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.AdditionalInformation
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.EventPublishService
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.LocalAdminAccountService
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.PrisonUserDomainEventType
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserService
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserAccountDetails
 
 @RestController
 @RequestMapping("/users", produces = [MediaType.APPLICATION_JSON_VALUE])
 class UserAccountResource(
-  private val userService: UserService,
+  private val localAdminAccountService: LocalAdminAccountService,
   private val eventPublishService: EventPublishService,
 ) {
 
@@ -76,7 +76,7 @@ class UserAccountResource(
     @RequestBody @Valid
     createLocalAdminUserRequest: CreateLocalAdminUserRequest,
   ): UserAccountDetails {
-    val userAccount = userService.createLocalAdminUser(createLocalAdminUserRequest)
+    val userAccount = localAdminAccountService.createLocalAdminUser(createLocalAdminUserRequest)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.USER_LOCAL_ADMIN_USER_CREATED,
