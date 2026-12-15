@@ -11,6 +11,7 @@ import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.TestConfig.Companion.FIXED_TIME
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
@@ -23,6 +24,10 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRep
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadAdministratorRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsersRepository
 import uk.gov.justice.hmpps.sqs.countMessagesOnQueue
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
 
 class UserAccountResourceIntTest(
   @Autowired private val dataBuilder: DataBuilder,
@@ -31,6 +36,7 @@ class UserAccountResourceIntTest(
   @Autowired private val userAccessibleCaseloadRepository: UserAccessibleCaseloadRepository,
   @Autowired private val userCaseloadAdministratorRepository: UserCaseloadAdministratorRepository,
   @Autowired private val transactionTemplate: TransactionTemplate,
+  @Autowired private val transactionManager: PlatformTransactionManager,
 ) : SqsIntegrationTestBase() {
 
   @DisplayName("POST /users/local-admin-account")
@@ -276,6 +282,61 @@ class UserAccountResourceIntTest(
         assertThat(account.user.legacyStaffId).isEqualTo(existingLegacyStaffId)
         assertThat(account.accountType).isEqualTo(UsageType.GENERAL)
         assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("EXISTING_USER"))).isEmpty()
+      }
+    }
+
+    @Nested
+    inner class ConcurrentCreation {
+      @AfterEach
+      fun deleteAll() = dataBuilder.deleteAll()
+
+      @Test
+      fun `request losing a race to create the same username is rejected without overwriting the winner`() {
+        val winnerInserted = CountDownLatch(1)
+        val commitWinner = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+          // Winner inserts RACE_LSA but does not commit, so the request's "already exists" check cannot see it
+          val winner = executor.submit<UUID> {
+            TransactionTemplate(transactionManager).execute {
+              dataBuilder.generalUser().username("RACE_LSA").buildAndSave().user.userId!!.also {
+                winnerInserted.countDown()
+                check(commitWinner.await(30, SECONDS))
+              }
+            }
+          }
+          assertThat(winnerInserted.await(10, SECONDS)).describedAs("winner inserted").isTrue()
+
+          val loser = executor.submit<WebTestClient.ResponseSpec> { postCreateLocalAdminUser(body = request(username = "RACE_LSA")) }
+          Thread.sleep(500)
+          assertThat(loser.isDone).describedAs("request completed while winner's insert was uncommitted").isFalse()
+
+          commitWinner.countDown()
+          val winnerUserId = winner.get(10, SECONDS)
+
+          loser.get(10, SECONDS)
+            .expectStatus().isBadRequest
+            .expectBody()
+            .jsonPath("$.status").isEqualTo(400)
+            .jsonPath("$.userMessage").isEqualTo("Validation failure: User RACE_LSA already exists")
+            .jsonPath("$.developerMessage").isEqualTo("User RACE_LSA already exists")
+
+          transactionTemplate.executeWithoutResult {
+            assertThat(usersRepository.count()).isEqualTo(1)
+            with(userAccountRepository.findById("RACE_LSA").orElseThrow()) {
+              assertThat(user.userId).isEqualTo(winnerUserId)
+              assertThat(accountType).isEqualTo(UsageType.GENERAL)
+              assertThat(createdBy).isEqualTo("TEST")
+            }
+          }
+          assertThat(userAccessibleCaseloadRepository.findAllByIdUsernameIn(listOf("RACE_LSA")).map { it.id.caseloadId }).containsExactly("WWI")
+          assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("RACE_LSA"))).isEmpty()
+          assertNoEventPublished()
+        } finally {
+          commitWinner.countDown()
+          executor.shutdownNow()
+          check(executor.awaitTermination(10, SECONDS))
+        }
       }
     }
 
