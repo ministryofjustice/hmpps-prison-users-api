@@ -19,7 +19,7 @@ data class CreateLocalAdminUserRequest(
   @NotBlank
   val username: String,
   @Schema(
-    description = "First name of the user, required if linkedUsername is not set",
+    description = "First name of the user",
     example = "John",
     required = true,
   )
@@ -29,7 +29,7 @@ data class CreateLocalAdminUserRequest(
   )
   val firstName: String,
   @Schema(
-    description = "Last name of the user, required if linkedUsername is not set",
+    description = "Last name of the user",
     example = "Smith",
     required = true,
   )
@@ -40,7 +40,7 @@ data class CreateLocalAdminUserRequest(
   val lastName: String,
 
   @Schema(
-    description = "Email Address, required if linkedUsername is not set",
+    description = "Email Address",
     example = "test@justice.gov.uk",
     required = true,
   )
