@@ -49,6 +49,7 @@ class UserAccountResource(
       ApiResponse(
         responseCode = "201",
         description = "Local Admin user information returned",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = UserAccountDetails::class))],
       ),
       ApiResponse(
         responseCode = "400",

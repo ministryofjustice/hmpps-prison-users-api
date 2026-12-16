@@ -183,6 +183,12 @@ class UserCaseloadManagementResource(
       ApiResponse(
         responseCode = "201",
         description = "User information with caseload details",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = UserAccountCaseloadDetail::class),
+          ),
+        ],
       ),
       ApiResponse(
         responseCode = "400",
@@ -268,6 +274,12 @@ class UserCaseloadManagementResource(
       ApiResponse(
         responseCode = "201",
         description = "User information with caseload details",
+        content = [
+          Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = UserAccountCaseloadDetail::class),
+          ),
+        ],
       ),
       ApiResponse(
         responseCode = "400",
