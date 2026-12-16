@@ -35,10 +35,11 @@ class OpenApiConfiguration(buildProperties: BuildProperties) {
     .components(
       Components().apply {
         SECURITY_ROLES.forEach { role ->
-          addSecuritySchemes(role, SecurityScheme().addBearerJwtRequirement(role.removePrefix("ROLE_")))
+          addSecuritySchemes(role, SecurityScheme().addBearerJwtRequirement(role))
         }
       },
     )
+    // Default requirement shown at the top level; each operation declares its own roles via @SecurityRequirement
     .addSecurityItem(SecurityRequirement().addList(SECURITY_ROLES.first(), listOf("read")))
 
   private companion object {
@@ -48,8 +49,7 @@ class OpenApiConfiguration(buildProperties: BuildProperties) {
       "MANAGE_NOMIS_USER_ACCOUNT",
       "VIEW_NOMIS_STAFF_DETAILS",
       "PRISON_USERS_API__MIGRATION__RW",
-      "ROLE_PRISON_USERS_API__MIGRATION__RW",
-      "ROLE_PRISON_USERS_API__SYNC__RW",
+      "PRISON_USERS_API__SYNC__RW",
     )
   }
 }

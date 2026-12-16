@@ -28,7 +28,7 @@ class MigrateResource(
   @Operation(
     summary = "Migrate a user from NOMIS to Prison Users API",
     description = "Creates a Prison User from NOMIS data. Rejects the request if a user with the legacy staffId already exists or if any account username is already in use. Requires role ROLE_PRISON_USERS_API__MIGRATION__RW",
-    security = [SecurityRequirement(name = "ROLE_PRISON_USERS_API__MIGRATION__RW")],
+    security = [SecurityRequirement(name = "PRISON_USERS_API__MIGRATION__RW")],
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
       content = [
         Content(

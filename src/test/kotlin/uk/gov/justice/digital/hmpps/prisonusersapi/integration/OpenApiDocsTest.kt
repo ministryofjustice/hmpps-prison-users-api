@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.integration
 
+import com.jayway.jsonpath.JsonPath
 import net.minidev.json.JSONArray
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -46,6 +47,11 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
 
   @Test
   fun `the swagger json don't contain any duplicate methods`() {
+    // Methods in resource classes with the same name end up with operationIds that have _1 and _2 etc. in the name.
+    // When the code is then generated from the api docs we refer to the endpoint by operationId. If a new method is
+    // added or one removed then the _1 / _2 etc. can change order and thus we end up calling a completely different
+    // endpoint next time the code is generated. This test then prevents that from happening by ensuring all endpoints
+    // have method names / operation ids.
     webTestClient.get()
       .uri("/v3/api-docs")
       .accept(MediaType.APPLICATION_JSON)
@@ -69,7 +75,16 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
   }
 
   @ParameterizedTest
-  @CsvSource(value = ["MAINTAIN_ACCESS_ROLES, ROLE_"])
+  @CsvSource(
+    value = [
+      "MAINTAIN_ACCESS_ROLES, ROLE_MAINTAIN_ACCESS_ROLES",
+      "MAINTAIN_ACCESS_ROLES_ADMIN, ROLE_MAINTAIN_ACCESS_ROLES_ADMIN",
+      "MANAGE_NOMIS_USER_ACCOUNT, ROLE_MANAGE_NOMIS_USER_ACCOUNT",
+      "VIEW_NOMIS_STAFF_DETAILS, ROLE_VIEW_NOMIS_STAFF_DETAILS",
+      "PRISON_USERS_API__MIGRATION__RW, ROLE_PRISON_USERS_API__MIGRATION__RW",
+      "PRISON_USERS_API__SYNC__RW, ROLE_PRISON_USERS_API__SYNC__RW",
+    ],
+  )
   fun `the security scheme is setup for bearer tokens`(key: String, role: String) {
     webTestClient.get()
       .uri("/v3/api-docs")
@@ -80,10 +95,35 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
       .jsonPath("$.components.securitySchemes.$key.type").isEqualTo("http")
       .jsonPath("$.components.securitySchemes.$key.scheme").isEqualTo("bearer")
       .jsonPath("$.components.securitySchemes.$key.description").value<String> {
-        assertThat(it).contains(role)
+        assertThat(it).contains("`$role`").doesNotContain("ROLE_ROLE_")
       }
       .jsonPath("$.components.securitySchemes.$key.bearerFormat").isEqualTo("JWT")
-      .jsonPath("$.security[0].$key").isEqualTo(JSONArray().apply { this.add("read") })
+  }
+
+  @Test
+  fun `the default security requirement references a defined scheme`() {
+    webTestClient.get()
+      .uri("/v3/api-docs")
+      .accept(MediaType.APPLICATION_JSON)
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.security[0].MAINTAIN_ACCESS_ROLES").isEqualTo(JSONArray().apply { this.add("read") })
+  }
+
+  @Test
+  fun `every security requirement references a defined security scheme`() {
+    val body = webTestClient.get()
+      .uri("/v3/api-docs")
+      .accept(MediaType.APPLICATION_JSON)
+      .exchange()
+      .expectStatus().isOk
+      .expectBody(String::class.java)
+      .returnResult().responseBody!!
+    val json = JsonPath.parse(body)
+    val defined = json.read<Map<String, Any>>("$.components.securitySchemes").keys
+    val used = json.read<List<Map<String, Any>>>("$..security[*]").flatMap { it.keys }.toSet()
+    assertThat(used).isNotEmpty.isSubsetOf(defined)
   }
 
   @Test
