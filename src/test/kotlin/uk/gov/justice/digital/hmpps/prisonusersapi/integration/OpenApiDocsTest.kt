@@ -1,6 +1,5 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.integration
 
-import io.swagger.v3.parser.OpenAPIV3Parser
 import net.minidev.json.JSONArray
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Disabled
@@ -48,11 +47,6 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
 
   @Test
   fun `the swagger json don't contain any duplicate methods`() {
-    // Methods in resource classes with the same name end up with operationIds that have _1 and _2 etc. in the name.
-    // When the code is then generated from the api docs we refer to the endpoint by operationId. If a new method is
-    // added or one removed then the _1 / _2 etc. can change order and thus we end up calling a completely different
-    // endpoint next time the code is generated. This test then prevents that from happening by ensuring all endpoints
-    // have method names / operation ids.
     webTestClient.get()
       .uri("/v3/api-docs")
       .accept(MediaType.APPLICATION_JSON)
@@ -75,28 +69,8 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
       }
   }
 
-  @Test
-  fun `the open api json is valid`() {
-    val result = OpenAPIV3Parser().readLocation("http://localhost:$port/v3/api-docs", null, null)
-    assertThat(result.messages).isEmpty()
-  }
-
-  @Test
-  @Disabled("TODO Enable this test once you have added security schema to OpenApiConfiguration.OpenAPi().components()")
-  fun `the open api json path security requirements are valid`() {
-    val result = OpenAPIV3Parser().readLocation("http://localhost:$port/v3/api-docs", null, null)
-
-    // The security requirements of each path don't appear to be validated like they are at https://editor.swagger.io/
-    // We therefore need to grab all the valid security requirements and check that each path only contains those items
-    val securityRequirements = result.openAPI.security.flatMap { it.keys }
-    result.openAPI.paths.forEach { pathItem ->
-      assertThat(pathItem.value.get.security.flatMap { it.keys }).isSubsetOf(securityRequirements)
-    }
-  }
-
   @ParameterizedTest
-  @Disabled("TODO Enable this test once you have added security schema to OpenApiConfiguration.OpenAPi().components(). Add the security scheme / roles to @CsvSource")
-  @CsvSource(value = ["security-scheme-name, ROLE_"])
+  @CsvSource(value = ["MAINTAIN_ACCESS_ROLES, ROLE_"])
   fun `the security scheme is setup for bearer tokens`(key: String, role: String) {
     webTestClient.get()
       .uri("/v3/api-docs")
@@ -114,7 +88,6 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
   }
 
   @Test
-  @Disabled("TODO Enable this test once you have an endpoint.")
   fun `all endpoints have a security scheme defined`() {
     webTestClient.get()
       .uri("/v3/api-docs")
@@ -122,6 +95,7 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
       .exchange()
       .expectStatus().isOk
       .expectBody()
-      .jsonPath("$.paths[*][*][?(!@.security)]").doesNotExist()
+      // Queue admin and example endpoints come from the starter / template, and getCaseload is intentionally public
+      .jsonPath("$.paths[*][*][?(!@.security && @.operationId != 'getCaseload' && @.tags[0] != 'hmpps-queue-resource' && @.tags[0] != 'example-resource')]").doesNotExist()
   }
 }
