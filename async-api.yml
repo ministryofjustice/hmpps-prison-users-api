@@ -32,6 +32,8 @@ components:
       $ref: https://raw.githubusercontent.com/ministryofjustice/hmpps-domain-events/main/spec/schemas/prison-users/user-active-caseload-updated.yaml
     prison-users.user.accessible.caseloads.updated:
       $ref: https://raw.githubusercontent.com/ministryofjustice/hmpps-domain-events/main/spec/schemas/prison-users/user-accessible-caseloads-updated.yaml
+    prison-users.user.created:
+      $ref: https://raw.githubusercontent.com/ministryofjustice/hmpps-domain-events/main/spec/schemas/prison-users/user-created.yaml
 
 channels:
   hmpps-domain-events:
@@ -52,6 +54,8 @@ channels:
         $ref: '#/components/messages/prison-users.user.active.caseload.updated'
       prison-users.user.accessible.caseloads.updated:
         $ref: '#/components/messages/prison-users.user.accessible.caseloads.updated'
+      prison-users.user.created:
+        $ref: '#/components/messages/prison-users.user.created'
 
 operations:
   publish-event:
@@ -64,4 +68,5 @@ operations:
       - $ref: '#/channels/hmpps-domain-events/messages/prison-users.user.email.updated'
       - $ref: '#/channels/hmpps-domain-events/messages/prison-users.user.logon.date.recorded'
       - $ref: '#/channels/hmpps-domain-events/messages/prison-users.user.active.caseload.updated'
+      - $ref: '#/channels/hmpps-domain-events/messages/prison-users.user.created'
       - $ref: '#/channels/hmpps-domain-events/messages/prison-users.user.accessible.caseloads.updated'
