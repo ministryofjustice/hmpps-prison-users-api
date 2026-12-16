@@ -410,16 +410,16 @@ class UserAccountResourceIntTest(
       }
 
       @Test
-      fun `publishes local admin user created event`() {
+      fun `publishes user created event`() {
         postCreateLocalAdminUser().expectStatus().isCreated
 
         val user = userAccountRepository.findById("NEW_LSA").orElseThrow().user
         val event = getDomainEvents().single()
-        assertThat(event.eventType).isEqualTo("prison-users.user.local.admin.user.created")
+        assertThat(event.eventType).isEqualTo("prison-users.user.created")
         assertThat(event.additionalInformation?.userId).isEqualTo(user.userId)
         assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(user.legacyStaffId)
         assertThat(event.additionalInformation?.username).isEqualTo("NEW_LSA")
-        assertThat(event.description).isEqualTo("NEW_LSA Prison user local admin user has been created")
+        assertThat(event.description).isEqualTo("NEW_LSA Prison user has been created")
         assertThat(event.version).isEqualTo(1)
       }
 

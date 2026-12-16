@@ -79,7 +79,7 @@ class UserAccountResource(
     val userAccount = localAdminAccountService.createLocalAdminUser(createLocalAdminUserRequest)
 
     eventPublishService.publishEvent(
-      eventType = PrisonUserDomainEventType.USER_LOCAL_ADMIN_USER_CREATED,
+      eventType = PrisonUserDomainEventType.USER_CREATED,
       additionalInformation = AdditionalInformation(
         userId = userAccount.user.userId!!,
         legacyStaffId = userAccount.user.legacyStaffId,
