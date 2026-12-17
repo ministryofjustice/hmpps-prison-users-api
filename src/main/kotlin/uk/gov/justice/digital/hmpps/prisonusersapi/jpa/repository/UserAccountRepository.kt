@@ -33,4 +33,15 @@ interface UserAccountRepository : JpaRepository<UserAccount, String> {
 
   @Query("SELECT a.username FROM UserAccount a WHERE a.username IN :usernames")
   fun findExistingUsernames(usernames: Collection<String>): List<String>
+
+  @Query(
+    "SELECT new uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsernameAndLastName(a.username, u.lastName) " +
+      "FROM UserAccount a JOIN a.user u",
+  )
+  fun findAllUsernamesAndLastNames(): List<UsernameAndLastName>
 }
+
+data class UsernameAndLastName(
+  val username: String,
+  val lastName: String,
+)
