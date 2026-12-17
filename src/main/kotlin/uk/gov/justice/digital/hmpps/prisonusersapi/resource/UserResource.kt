@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserQueryService
 
 @RestController
@@ -184,6 +185,20 @@ class UserResource(
     @PathVariable
     localAdministratorUsername: String,
   ): UserAdministeredBy = userQueryService.isAdministeredBy(username, localAdministratorUsername)
+
+  @PreAuthorize("hasRole('ROLE_VIEW_NOMIS_STAFF_DETAILS')")
+  @GetMapping("/lastnames")
+  @Operation(
+    summary = "Get list of all users, username and lastname",
+    description = "Requires role ROLE_VIEW_NOMIS_STAFF_DETAILS",
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "List of all users",
+      ),
+    ],
+  )
+  fun getLastNameAllUsers(): List<UserLastName> = userQueryService.getLastNameAllUsers()
 
   companion object {
     private val log = LoggerFactory.getLogger(UserResource::class.java)
