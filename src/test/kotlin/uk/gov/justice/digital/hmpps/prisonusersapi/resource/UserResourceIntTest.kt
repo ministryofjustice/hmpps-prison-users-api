@@ -453,7 +453,7 @@ class UserResourceIntTest(
     }
   }
 
-  @DisplayName("GET /users/lastnames")
+  @DisplayName("GET /users/attributes/lastnames")
   @Nested
   @TestInstance(TestInstance.Lifecycle.PER_CLASS)
   inner class FindAllUserLastNames {
@@ -473,14 +473,14 @@ class UserResourceIntTest(
 
     @Test
     fun `access unauthorized when no authority`() {
-      webTestClient.get().uri("/users/lastnames")
+      webTestClient.get().uri("/users/attributes/lastnames")
         .exchange()
         .expectStatus().isUnauthorized
     }
 
     @Test
     fun `access forbidden when no role`() {
-      webTestClient.get().uri("/users/lastnames")
+      webTestClient.get().uri("/users/attributes/lastnames")
         .headers(setAuthorisation(roles = listOf()))
         .exchange()
         .expectStatus().isForbidden
@@ -488,7 +488,7 @@ class UserResourceIntTest(
 
     @Test
     fun `access forbidden with wrong role`() {
-      webTestClient.get().uri("/users/lastnames")
+      webTestClient.get().uri("/users/attributes/lastnames")
         .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
         .exchange()
         .expectStatus().isForbidden
@@ -496,7 +496,7 @@ class UserResourceIntTest(
 
     @Test
     fun `get all usernames and capitalised last names`() {
-      webTestClient.get().uri("/users/lastnames")
+      webTestClient.get().uri("/users/attributes/lastnames")
         .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
         .exchange()
         .expectStatus().isOk

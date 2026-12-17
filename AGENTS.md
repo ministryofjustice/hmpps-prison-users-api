@@ -13,7 +13,7 @@
   - `POST /users/basic/find-by-usernames` in `resource/UserResource.kt`
   - `GET /users/{username}` in `resource/UserResource.kt`
   - `GET /users/{username}/administered-by/{localAdministratorUsername}` in `resource/UserResource.kt`
-  - `GET /users/lastnames` in `resource/UserResource.kt` (requires `ROLE_VIEW_NOMIS_STAFF_DETAILS`; ported from `nomis-user-roles-api` and must keep identical behaviour, so it is unordered and unpaged; returns one entry per user account with a title-cased `lastName`)
+  - `GET /users/attributes/lastnames` in `resource/UserResource.kt` (requires `ROLE_VIEW_NOMIS_STAFF_DETAILS`; ported from `GET /users/lastnames` in `nomis-user-roles-api`, moved under `/attributes` to avoid clashing with `GET /users/{username}`, and must keep identical behaviour, so it is unordered and unpaged; returns one entry per user account with a title-cased `lastName`)
   - `POST /users/local-admin-account` in `resource/UserAccountResource.kt` (see below)
   - `GET /users/{username}/caseloads` in `resource/UserCaseloadManagementResource.kt`
   - `PUT /users/{username}/default-caseload/{defaultCaseloadId}`, `POST /users/{username}/caseloads`, `POST /users/{username}/caseloads/{caseloadId}` and `DELETE /users/{username}/caseloads/{caseloadId}` in `resource/UserCaseloadManagementResource.kt`

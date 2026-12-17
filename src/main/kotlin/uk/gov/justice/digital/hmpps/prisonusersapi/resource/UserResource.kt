@@ -188,7 +188,7 @@ class UserResource(
   ): UserAdministeredBy = userQueryService.isAdministeredBy(username, localAdministratorUsername)
 
   @PreAuthorize("hasRole('ROLE_VIEW_NOMIS_STAFF_DETAILS')")
-  @GetMapping("/lastnames")
+  @GetMapping("/attributes/lastnames")
   @Operation(
     summary = "Get the username and last name of every user account",
     description = "Returns one entry per user account, so a user with more than one account appears more than once. Requires role ROLE_VIEW_NOMIS_STAFF_DETAILS",
