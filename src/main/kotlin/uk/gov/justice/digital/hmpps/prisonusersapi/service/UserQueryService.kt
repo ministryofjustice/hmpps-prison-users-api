@@ -9,9 +9,9 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMemberRepository
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.capitalizeFully
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserAccountBasicDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserAccountDetails
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserLastName
 
 @Service
 @Transactional(readOnly = true)
@@ -44,7 +44,7 @@ class UserQueryService(
     administered = userCaseloadMemberRepository.isAdministeredBy(username, localAdministratorUsername),
   )
 
-  fun findAllUserLastNames(): List<UserLastName> = userAccountRepository.findAllUsernamesAndLastNames().map { it.toUserLastName() }
+  fun findAllUserLastNames(): List<UserLastName> = userAccountRepository.findAllUserLastNames().map { it.copy(lastName = it.lastName.capitalizeFully()) }
 
   private companion object {
     private val log = LoggerFactory.getLogger(UserQueryService::class.java)
