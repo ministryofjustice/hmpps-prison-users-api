@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.resource
 
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserQueryService
 
 @RestController
@@ -184,6 +186,32 @@ class UserResource(
     @PathVariable
     localAdministratorUsername: String,
   ): UserAdministeredBy = userQueryService.isAdministeredBy(username, localAdministratorUsername)
+
+  @PreAuthorize("hasRole('ROLE_VIEW_NOMIS_STAFF_DETAILS')")
+  @GetMapping("/attributes/lastnames")
+  @Operation(
+    summary = "Get the username and last name of every user account",
+    description = "Returns one entry per user account, so a user with more than one account appears more than once. Requires role ROLE_VIEW_NOMIS_STAFF_DETAILS",
+    security = [SecurityRequirement(name = "VIEW_NOMIS_STAFF_DETAILS")],
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "List of usernames and last names",
+        content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = UserLastName::class)))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Incorrect permissions to get user last names",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  fun findAllUserLastNames(): List<UserLastName> = userQueryService.findAllUserLastNames()
 
   companion object {
     private val log = LoggerFactory.getLogger(UserResource::class.java)

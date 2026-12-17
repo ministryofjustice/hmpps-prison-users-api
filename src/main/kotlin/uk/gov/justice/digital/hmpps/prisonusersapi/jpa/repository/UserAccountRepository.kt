@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import java.util.Optional
 import java.util.UUID
@@ -33,4 +34,10 @@ interface UserAccountRepository : JpaRepository<UserAccount, String> {
 
   @Query("SELECT a.username FROM UserAccount a WHERE a.username IN :usernames")
   fun findExistingUsernames(usernames: Collection<String>): List<String>
+
+  @Query(
+    "SELECT new uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName(a.username, u.lastName) " +
+      "FROM UserAccount a JOIN a.user u",
+  )
+  fun findAllUserLastNames(): List<UserLastName>
 }

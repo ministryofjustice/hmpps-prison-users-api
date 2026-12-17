@@ -6,8 +6,10 @@ import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountBasicDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMemberRepository
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.capitalizeFully
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserAccountBasicDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserAccountDetails
 
@@ -41,6 +43,8 @@ class UserQueryService(
     localAdministratorUsername = localAdministratorUsername,
     administered = userCaseloadMemberRepository.isAdministeredBy(username, localAdministratorUsername),
   )
+
+  fun findAllUserLastNames(): List<UserLastName> = userAccountRepository.findAllUserLastNames().map { it.copy(lastName = it.lastName.capitalizeFully()) }
 
   private companion object {
     private val log = LoggerFactory.getLogger(UserQueryService::class.java)
