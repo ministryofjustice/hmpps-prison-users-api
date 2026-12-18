@@ -44,11 +44,13 @@ abstract class SqsIntegrationTestBase : IntegrationTestBase() {
     eventType: String,
     legacyStaffId: Long,
     username: String? = null,
+    description: String? = null,
   ) {
     val rawEvent = getRawDomainEvents(1).single()
     val event = objectMapper.readValue(rawEvent, HMPPSDomainEvent::class.java)
     assertThat(event.eventType).isEqualTo(eventType)
     assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
+    description?.let { assertThat(event.description).isEqualTo(it) }
     if (username == null) {
       assertThat(objectMapper.readTree(rawEvent).path("additionalInformation").has("username")).isFalse()
     } else {

@@ -373,6 +373,7 @@ class UserManagementResourceIntTest(
         assertThatDomainEventWasSent(
           eventType = "prison-users.user.name.updated",
           legacyStaffId = legacyStaffId,
+          description = "$legacyStaffId Prison user name has been updated",
         )
       }
     }
@@ -554,6 +555,7 @@ class UserManagementResourceIntTest(
         assertThatDomainEventWasSent(
           eventType = "prison-users.user.email.updated",
           legacyStaffId = legacyStaffId,
+          description = "$legacyStaffId Prison user email has been updated",
         )
       }
     }
