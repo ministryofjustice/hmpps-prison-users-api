@@ -4,6 +4,7 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserAccount
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.NomisUserEmail
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.prisonuser.PrisonUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.Caseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.User
@@ -20,6 +21,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMe
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsersRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserCaseloadAdministrator
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserCaseloadMember
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.withLowerCaseAddresses
 
 /**
  * Updates an existing user and replaces its emails, accounts, roles and caseloads with those in the request.
@@ -76,34 +78,31 @@ class PrisonUserWriteService(
     ),
   )
 
-  /** Deletes emails absent from the request, updates the primary flag of existing emails and creates new emails. */
+  /**
+   * Deletes emails absent from the request, updates the primary flag of existing emails and creates new emails.
+   * Request email addresses are lower-cased; stored addresses are assumed to already be lower case.
+   */
   private fun syncEmails(user: User, request: PrisonUserRequest) {
-    val requestEmailsByAddress = request.emails.associateBy { it.email }
-    val primaryEmailAddress = primaryEmailDetector.getPrimaryEmail(request.emails)
+    val requestEmails = request.emails.withLowerCaseAddresses()
+    val requestEmailsByAddress = requestEmails.associateBy { it.email }
+    val primaryEmailAddress = primaryEmailDetector.getPrimaryEmail(requestEmails)
     val existingEmailsByAddress = user.userEmails.associateBy { it.email }
 
+    // Delete obsolete emails and demote any outgoing primary email first, so the one-primary-per-user unique index
+    // is not violated when the new primary email is flushed.
     val emailsToDelete = user.userEmails.filter { it.email !in requestEmailsByAddress }
     emailsToDelete.forEach { user.userEmails.remove(it) }
+    user.userEmails
+      .filter { it.isPrimary && it.email != primaryEmailAddress }
+      .forEach { it.updatePrimary(isPrimary = false, requestEmailsByAddress.getValue(it.email)) }
+    usersRepository.flush()
 
     requestEmailsByAddress.forEach { (emailAddress, requestEmail) ->
       val existing = existingEmailsByAddress[emailAddress]
       val shouldBePrimary = emailAddress == primaryEmailAddress
       if (existing != null) {
-        // Email exists; update isPrimary if needed by recreating it
         if (existing.isPrimary != shouldBePrimary) {
-          user.userEmails.remove(existing)
-          user.addUserEmail(
-            UserEmail(
-              id = existing.id,
-              email = emailAddress,
-              isPrimary = shouldBePrimary,
-              createdBy = existing.createdBy,
-              createdTimestamp = existing.createdTimestamp,
-              modifiedBy = requestEmail.modifiedBy,
-              modifiedTimestamp = requestEmail.modifiedTimestamp,
-              user = user,
-            ),
-          )
+          existing.updatePrimary(shouldBePrimary, requestEmail)
         }
       } else {
         user.addUserEmail(
@@ -120,6 +119,12 @@ class PrisonUserWriteService(
       }
     }
     usersRepository.flush()
+  }
+
+  private fun UserEmail.updatePrimary(isPrimary: Boolean, requestEmail: NomisUserEmail) {
+    this.isPrimary = isPrimary
+    this.modifiedBy = requestEmail.modifiedBy
+    this.modifiedTimestamp = requestEmail.modifiedTimestamp
   }
 
   private fun removeAccountsAbsentFromRequest(existingAccounts: List<UserAccount>, request: PrisonUserRequest) {

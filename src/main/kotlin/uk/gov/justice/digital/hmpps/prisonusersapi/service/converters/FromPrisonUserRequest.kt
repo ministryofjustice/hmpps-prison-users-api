@@ -18,8 +18,11 @@ fun PrisonUserRequest.toUser(legacyStaffId: Long): User = User(
   userEmails = mutableListOf(),
 )
 
+/** Lower-cases every email address and removes case-insensitive duplicates, keeping the first occurrence. */
+fun List<NomisUserEmail>.withLowerCaseAddresses(): List<NomisUserEmail> = map { it.copy(email = it.email.lowercase()) }.distinctBy { it.email }
+
 fun PrisonUserRequest.addEmailsTo(user: User, primaryEmailDetector: PrimaryEmailDetector): User {
-  val emails: List<NomisUserEmail> = this.emails.distinctBy { it.email }
+  val emails: List<NomisUserEmail> = this.emails.withLowerCaseAddresses()
   val primaryEmail: String? = primaryEmailDetector.getPrimaryEmail(emails)
   emails.forEach {
     user.addUserEmail(

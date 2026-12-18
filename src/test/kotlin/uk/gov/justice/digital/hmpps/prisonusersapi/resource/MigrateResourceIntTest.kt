@@ -358,6 +358,33 @@ class MigrateResourceIntTest(
       }
 
       @Test
+      fun `stores emails in lower case and removes case-insensitive duplicates`() {
+        webTestClient.post().uri("/migrate/user")
+          .headers(setAuthorisation(roles = listOf(MIGRATION_ROLE)))
+          .bodyValue(
+            migrationRequest(
+              legacyStaffId = 888888,
+              emails = listOf(
+                email("Migrated.User@Example.ORG"),
+                email("MIGRATED.USER@JUSTICE.GOV.UK"),
+                email("migrated.user@example.org"),
+              ),
+            ),
+          )
+          .exchange()
+          .expectStatus().isCreated
+
+        webTestClient.get().uri("/reconciliation/user/888888")
+          .headers(setAuthorisation(roles = listOf(MIGRATION_ROLE)))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("emails.length()").isEqualTo(2)
+          .jsonPath("$.emails[?(@.email == 'migrated.user@justice.gov.uk')].isPrimary").isEqualTo(true)
+          .jsonPath("$.emails[?(@.email == 'migrated.user@example.org')].isPrimary").isEqualTo(false)
+      }
+
+      @Test
       fun `creates user with no emails or accounts`() {
         webTestClient.post().uri("/migrate/user")
           .headers(setAuthorisation(roles = listOf(MIGRATION_ROLE)))

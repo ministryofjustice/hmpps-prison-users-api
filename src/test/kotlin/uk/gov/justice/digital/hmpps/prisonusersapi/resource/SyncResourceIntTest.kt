@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.web.reactive.function.BodyInserters
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
@@ -627,6 +628,52 @@ class SyncResourceIntTest : IntegrationTestBase() {
         .jsonPath("emails[0].email").isEqualTo("primary@justice.gov.uk")
         .jsonPath("emails[0].isPrimary").isEqualTo(true)
         .jsonPath("emails[1].isPrimary").isEqualTo(false)
+    }
+
+    @Test
+    fun `stores emails in lower case and removes case-insensitive duplicates`() {
+      webTestClient.put().uri("/sync/user/$legacyStaffId")
+        .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
+        .body(
+          BodyInserters.fromValue(
+            minimalSyncRequest(
+              emails = listOf(
+                syncEmail("New.Address@Example.ORG"),
+                syncEmail("NEW.ADDRESS@JUSTICE.GOV.UK"),
+                syncEmail("new.address@example.org"),
+              ),
+            ),
+          ),
+        )
+        .exchange()
+        .expectStatus().isOk
+
+      assertThat(userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId))
+        .extracting<Pair<String, Boolean>> { it.email to it.isPrimary }
+        .containsExactlyInAnyOrder(
+          "new.address@example.org" to false,
+          "new.address@justice.gov.uk" to true,
+        )
+    }
+
+    @Test
+    fun `demotes existing primary email when a new primary email is supplied`() {
+      val existingPrimary = userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId).single { it.email == "sync.user@justice.gov.uk" }
+
+      webTestClient.put().uri("/sync/user/$legacyStaffId")
+        .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
+        .body(
+          BodyInserters.fromValue(
+            minimalSyncRequest(emails = listOf(syncEmail("New.Primary@Justice.gov.uk"), syncEmail("SYNC.USER@justice.gov.uk"))),
+          ),
+        )
+        .exchange()
+        .expectStatus().isOk
+
+      assertThat(userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId))
+        .extracting<Pair<String, Boolean>> { it.email to it.isPrimary }
+        .containsExactlyInAnyOrder("new.primary@justice.gov.uk" to true, "sync.user@justice.gov.uk" to false)
+      assertThat(userEmailsRepository.findByIdOrNull(existingPrimary.id!!)?.isPrimary).isFalse()
     }
 
     @Test
