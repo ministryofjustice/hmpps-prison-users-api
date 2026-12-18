@@ -657,52 +657,6 @@ class SyncResourceIntTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `matches existing emails case-insensitively and stores them in lower case`() {
-      val existingEmails = userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId)
-      val existingPrimary = existingEmails.single { it.email == "sync.user@justice.gov.uk" }
-      val existingOther = existingEmails.single { it.email == "sync.user@example.org" }
-      userEmailsRepository.save(existingPrimary.copy(email = "Sync.User@Justice.GOV.UK"))
-
-      webTestClient.put().uri("/sync/user/$legacyStaffId")
-        .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
-        .body(
-          BodyInserters.fromValue(
-            minimalSyncRequest(
-              emails = listOf(
-                syncEmail("SYNC.USER@EXAMPLE.ORG"),
-                syncEmail("sync.user@JUSTICE.gov.uk"),
-              ),
-            ),
-          ),
-        )
-        .exchange()
-        .expectStatus().isOk
-
-      assertThat(userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId))
-        .extracting<Triple<Long?, String, Boolean>> { Triple(it.id, it.email, it.isPrimary) }
-        .containsExactlyInAnyOrder(
-          Triple(existingOther.id, "sync.user@example.org", false),
-          Triple(existingPrimary.id, "sync.user@justice.gov.uk", true),
-        )
-    }
-
-    @Test
-    fun `removes existing emails that differ only by case`() {
-      val existingOther = userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId).single { it.email == "sync.user@example.org" }
-      userEmailsRepository.save(existingOther.copy(id = null, email = "Sync.User@Example.ORG", isPrimary = false))
-
-      webTestClient.put().uri("/sync/user/$legacyStaffId")
-        .headers(setAuthorisation(roles = listOf(SYNC_ROLE)))
-        .body(BodyInserters.fromValue(minimalSyncRequest(emails = listOf(syncEmail("SYNC.USER@example.org")))))
-        .exchange()
-        .expectStatus().isOk
-
-      assertThat(userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId))
-        .extracting<Triple<Long?, String, Boolean>> { Triple(it.id, it.email, it.isPrimary) }
-        .containsExactly(Triple(existingOther.id, "sync.user@example.org", true))
-    }
-
-    @Test
     fun `demotes existing primary email when a new primary email is supplied`() {
       val existingPrimary = userEmailsRepository.findAllByUserLegacyStaffId(legacyStaffId).single { it.email == "sync.user@justice.gov.uk" }
 

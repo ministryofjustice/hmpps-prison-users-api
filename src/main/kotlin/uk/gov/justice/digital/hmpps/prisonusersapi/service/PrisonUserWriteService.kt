@@ -79,33 +79,30 @@ class PrisonUserWriteService(
   )
 
   /**
-   * Deletes emails absent from the request, updates existing emails and creates new emails.
-   * Email addresses are always stored in lower case and matched case-insensitively against existing emails.
+   * Deletes emails absent from the request, updates the primary flag of existing emails and creates new emails.
+   * Request email addresses are lower-cased; stored addresses are assumed to already be lower case.
    */
   private fun syncEmails(user: User, request: PrisonUserRequest) {
     val requestEmails = request.emails.withLowerCaseAddresses()
     val requestEmailsByAddress = requestEmails.associateBy { it.email }
     val primaryEmailAddress = primaryEmailDetector.getPrimaryEmail(requestEmails)
-    val existingEmailsByAddress = user.userEmails
-      .groupBy { it.email.lowercase() }
-      .mapValues { (address, emails) -> emails.firstOrNull { it.email == address } ?: emails.first() }
-      .filterKeys { it in requestEmailsByAddress }
+    val existingEmailsByAddress = user.userEmails.associateBy { it.email }
 
-    // Delete obsolete emails (including stored duplicates differing only by case) and demote any outgoing primary
-    // email first, so the (user_id, email) and one-primary-per-user unique indexes are not violated when flushing.
-    val emailsToDelete = user.userEmails.filter { existingEmailsByAddress[it.email.lowercase()] !== it }
+    // Delete obsolete emails and demote any outgoing primary email first, so the one-primary-per-user unique index
+    // is not violated when the new primary email is flushed.
+    val emailsToDelete = user.userEmails.filter { it.email !in requestEmailsByAddress }
     emailsToDelete.forEach { user.userEmails.remove(it) }
-    existingEmailsByAddress
-      .filter { (address, existing) -> existing.isPrimary && address != primaryEmailAddress }
-      .forEach { (address, existing) -> existing.update(address, isPrimary = false, requestEmailsByAddress.getValue(address)) }
+    user.userEmails
+      .filter { it.isPrimary && it.email != primaryEmailAddress }
+      .forEach { it.updatePrimary(isPrimary = false, requestEmailsByAddress.getValue(it.email)) }
     usersRepository.flush()
 
     requestEmailsByAddress.forEach { (emailAddress, requestEmail) ->
       val existing = existingEmailsByAddress[emailAddress]
       val shouldBePrimary = emailAddress == primaryEmailAddress
       if (existing != null) {
-        if (existing.isPrimary != shouldBePrimary || existing.email != emailAddress) {
-          existing.update(emailAddress, shouldBePrimary, requestEmail)
+        if (existing.isPrimary != shouldBePrimary) {
+          existing.updatePrimary(shouldBePrimary, requestEmail)
         }
       } else {
         user.addUserEmail(
@@ -124,8 +121,7 @@ class PrisonUserWriteService(
     usersRepository.flush()
   }
 
-  private fun UserEmail.update(emailAddress: String, isPrimary: Boolean, requestEmail: NomisUserEmail) {
-    this.email = emailAddress
+  private fun UserEmail.updatePrimary(isPrimary: Boolean, requestEmail: NomisUserEmail) {
     this.isPrimary = isPrimary
     this.modifiedBy = requestEmail.modifiedBy
     this.modifiedTimestamp = requestEmail.modifiedTimestamp

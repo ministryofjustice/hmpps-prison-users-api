@@ -25,7 +25,7 @@ data class UserEmail(
   val id: Long? = null,
 
   @Column(name = "email")
-  var email: String,
+  val email: String,
 
   var isPrimary: Boolean,
   val createdBy: String,
