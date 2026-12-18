@@ -140,7 +140,6 @@ class UserManagementResource(
       additionalInformation = AdditionalInformation(
         userId = userAccount.user.userId!!,
         legacyStaffId = userDetails.staffId,
-        username = userAccount.username,
       ),
     )
 
@@ -201,7 +200,6 @@ class UserManagementResource(
       additionalInformation = AdditionalInformation(
         userId = userAccount.user.userId!!,
         legacyStaffId = userDetails.staffId,
-        username = userAccount.username,
       ),
     )
 

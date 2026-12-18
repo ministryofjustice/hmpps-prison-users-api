@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.service
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.instrumentation.annotations.WithSpan
@@ -52,12 +53,13 @@ class SnsService(
   }
 }
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 data class AdditionalInformation(
   /** Internal ID */
   val userId: UUID,
 
   val legacyStaffId: Long,
-  val username: String,
+  val username: String? = null,
 )
 
 data class HMPPSDomainEvent(

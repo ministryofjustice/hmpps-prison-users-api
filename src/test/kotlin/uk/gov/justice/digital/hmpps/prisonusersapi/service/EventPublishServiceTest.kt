@@ -37,6 +37,20 @@ class EventPublishServiceTest {
   }
 
   @Test
+  fun `uses legacy staff id in description when username is absent`() {
+    val additionalInformationWithoutUsername = additionalInformation.copy(username = null)
+
+    eventPublishService.publishEvent(PrisonUserDomainEventType.USER_NAME_UPDATED, additionalInformationWithoutUsername)
+
+    verify(snsService).publishDomainEvent(
+      eventType = PrisonUserDomainEventType.USER_NAME_UPDATED,
+      description = "5000001 ${PrisonUserDomainEventType.USER_NAME_UPDATED.description}",
+      occurredAt = OffsetDateTime.parse("2025-01-15T12:00:00Z"),
+      additionalInformation = additionalInformationWithoutUsername,
+    )
+  }
+
+  @Test
   fun `does not propagate exception thrown by sns service`() {
     whenever(snsService.publishDomainEvent(any(), any(), any(), any())).doThrow(RuntimeException("SNS unavailable"))
 
