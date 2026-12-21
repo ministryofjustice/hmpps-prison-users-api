@@ -58,9 +58,14 @@ abstract class SqsIntegrationTestBase : IntegrationTestBase() {
     }
   }
 
-  fun getDomainEvents(messageCount: Int = 1): List<HMPPSDomainEvent> = getRawDomainEvents(messageCount).map { objectMapper.readValue(it, HMPPSDomainEvent::class.java) }
+  /**
+   * SNS to SQS delivery is asynchronous, so events published by a previous test can arrive after the queue is purged.
+   * Pass a [filter] matching only this test's events to ignore any such late arrivals.
+   */
+  fun getDomainEvents(messageCount: Int = 1, filter: (HMPPSDomainEvent) -> Boolean = { true }): List<HMPPSDomainEvent> = getRawDomainEvents(messageCount) { filter(objectMapper.readValue(it, HMPPSDomainEvent::class.java)) }
+    .map { objectMapper.readValue(it, HMPPSDomainEvent::class.java) }
 
-  private fun getRawDomainEvents(messageCount: Int): List<String> {
+  private fun getRawDomainEvents(messageCount: Int, filter: (String) -> Boolean = { true }): List<String> {
     val sqsClient = testDomainEventQueue.sqsClient
 
     val messages: MutableList<String> = mutableListOf()
@@ -69,7 +74,8 @@ abstract class SqsIntegrationTestBase : IntegrationTestBase() {
         sqsClient.receiveMessage(ReceiveMessageRequest.builder().queueUrl(testDomainEventQueue.queueUrl).build())
           .get()
           .messages()
-          .map { objectMapper.readValue(it.body(), HMPPSMessage::class.java).Message },
+          .map { objectMapper.readValue(it.body(), HMPPSMessage::class.java).Message }
+          .filter(filter),
       )
     } matches { messages.size == messageCount }
 

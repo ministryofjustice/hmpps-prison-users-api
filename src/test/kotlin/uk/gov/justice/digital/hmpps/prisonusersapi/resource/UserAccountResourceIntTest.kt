@@ -406,7 +406,8 @@ class UserAccountResourceIntTest(
         assertThat(first).isGreaterThanOrEqualTo(5_000_000L)
         assertThat(second).isGreaterThan(first)
 
-        assertThat(getDomainEvents(2).map { it.additionalInformation?.username }).containsExactlyInAnyOrder("NEW_LSA1", "NEW_LSA2")
+        val events = getDomainEvents(2) { it.additionalInformation?.username in listOf("NEW_LSA1", "NEW_LSA2") }
+        assertThat(events.map { it.additionalInformation?.username }).containsExactlyInAnyOrder("NEW_LSA1", "NEW_LSA2")
       }
 
       @Test
@@ -414,7 +415,7 @@ class UserAccountResourceIntTest(
         postCreateLocalAdminUser().expectStatus().isCreated
 
         val user = userAccountRepository.findById("NEW_LSA").orElseThrow().user
-        val event = getDomainEvents().single()
+        val event = getDomainEvents { it.additionalInformation?.userId == user.userId }.single()
         assertThat(event.eventType).isEqualTo("prison-users.user.created")
         assertThat(event.additionalInformation?.userId).isEqualTo(user.userId)
         assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(user.legacyStaffId)
