@@ -34,16 +34,22 @@ class OpenApiConfiguration(buildProperties: BuildProperties) {
     )
     .components(
       Components().apply {
+        addSecuritySchemes(
+          BEARER_JWT,
+          SecurityScheme().addBearerJwtRequirement().description("Any valid HMPPS Auth access token; no specific role is required."),
+        )
         SECURITY_ROLES.forEach { role ->
-          addSecuritySchemes(role, SecurityScheme().addBearerJwtRequirement(role))
+          addSecuritySchemes(role, SecurityScheme().addBearerJwtRequirement().description("A HMPPS Auth access token with the `ROLE_$role` role."))
         }
       },
     )
-    // Default requirement shown at the top level; each operation declares its own roles via @SecurityRequirement
-    .addSecurityItem(SecurityRequirement().addList(SECURITY_ROLES.first(), listOf("read")))
+    // Role-neutral default shown at the top level; each operation declares its own roles via @SecurityRequirement
+    .addSecurityItem(SecurityRequirement().addList(BEARER_JWT))
 
-  private companion object {
-    val SECURITY_ROLES = listOf(
+  companion object {
+    const val BEARER_JWT = "bearer-jwt"
+
+    private val SECURITY_ROLES = listOf(
       "MAINTAIN_ACCESS_ROLES",
       "MAINTAIN_ACCESS_ROLES_ADMIN",
       "MANAGE_NOMIS_USER_ACCOUNT",
@@ -55,9 +61,8 @@ class OpenApiConfiguration(buildProperties: BuildProperties) {
   }
 }
 
-private fun SecurityScheme.addBearerJwtRequirement(role: String): SecurityScheme = type(SecurityScheme.Type.HTTP)
+private fun SecurityScheme.addBearerJwtRequirement(): SecurityScheme = type(SecurityScheme.Type.HTTP)
   .scheme("bearer")
   .bearerFormat("JWT")
   .`in`(SecurityScheme.In.HEADER)
   .name("Authorization")
-  .description("A HMPPS Auth access token with the `ROLE_$role` role.")

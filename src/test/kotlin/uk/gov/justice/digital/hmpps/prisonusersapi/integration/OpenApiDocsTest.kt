@@ -83,6 +83,7 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
       "VIEW_NOMIS_STAFF_DETAILS, ROLE_VIEW_NOMIS_STAFF_DETAILS",
       "PRISON_USERS_API__MIGRATION__RW, ROLE_PRISON_USERS_API__MIGRATION__RW",
       "PRISON_USERS_API__SYNC__RW, ROLE_PRISON_USERS_API__SYNC__RW",
+      "CREATE_USER, ROLE_CREATE_USER",
     ],
   )
   fun `the security scheme is setup for bearer tokens`(key: String, role: String) {
@@ -108,7 +109,10 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
       .exchange()
       .expectStatus().isOk
       .expectBody()
-      .jsonPath("$.security[0].MAINTAIN_ACCESS_ROLES").isEqualTo(JSONArray().apply { this.add("read") })
+      .jsonPath("$.security[0]['bearer-jwt']").isEqualTo(JSONArray())
+      .jsonPath("$.components.securitySchemes['bearer-jwt'].scheme").isEqualTo("bearer")
+      .jsonPath("$.components.securitySchemes['bearer-jwt'].bearerFormat").isEqualTo("JWT")
+      .jsonPath("$.paths['/reference-data/caseloads'].get.security[0]['bearer-jwt']").isEqualTo(JSONArray())
   }
 
   @Test
@@ -134,7 +138,7 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
       .exchange()
       .expectStatus().isOk
       .expectBody()
-      // Queue admin and example endpoints come from the starter / template, and getCaseload is intentionally public
-      .jsonPath("$.paths[*][*][?(!@.security && @.operationId != 'getCaseload' && @.tags[0] != 'hmpps-queue-resource' && @.tags[0] != 'example-resource')]").doesNotExist()
+      // Queue admin and example endpoints come from the starter / template
+      .jsonPath("$.paths[*][*][?(!@.security && @.tags[0] != 'hmpps-queue-resource' && @.tags[0] != 'example-resource')]").doesNotExist()
   }
 }
