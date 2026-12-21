@@ -27,6 +27,8 @@ class DataBuilder(
     userAccountRepository = userAccountRepository,
   )
 
+  fun saveUser(user: User): User = userRepository.saveAndFlush(user)
+
   fun deleteAll() {
     userRepository.deleteAll()
     userRepository.flush()
@@ -103,6 +105,7 @@ abstract class UserAccountBuilder<T>(
 
   private var roleCodes: List<String> = emptyList()
   private var primaryEmail: String? = null
+  private var adminUsername: String? = null
 
   fun save(): UserAccount {
     userAccountRepository.saveAndFlush(userAccount)
@@ -139,7 +142,24 @@ abstract class UserAccountBuilder<T>(
 
     userRepository.saveAndFlush(userAccount.user)
     userAccountRepository.saveAndFlush(userAccount)
+    adminUsername?.let { username ->
+      userAccountRepository.saveAndFlush(
+        userAccount.copy(
+          username = username,
+          accountType = UsageType.ADMIN,
+          accountStatus = AccountStatus.OPEN,
+          activeCaseload = null,
+          userAccessibleCaseloads = mutableListOf(),
+          userRoleCodes = mutableListOf(),
+        ),
+      )
+    }
     return userAccount
+  }
+
+  fun withAdminAccount(username: String): UserAccountBuilder<T> {
+    adminUsername = username
+    return this
   }
 
   fun withRoleCodes(roleCodes: List<String>): UserAccountBuilder<T> {

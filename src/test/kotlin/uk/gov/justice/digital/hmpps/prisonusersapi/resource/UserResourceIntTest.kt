@@ -13,10 +13,12 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType.APPLICATION_JSON
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.reactive.server.WebTestClient
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
+import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.defaultUser
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -24,6 +26,96 @@ class UserResourceIntTest(
   @Autowired private var dataBuilder: DataBuilder,
   @Autowired private var jdbcTemplate: NamedParameterJdbcTemplate,
 ) : IntegrationTestBase() {
+
+  @DisplayName("GET /users/staff/{staffId}")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  inner class GetStaffDetails {
+    @BeforeAll
+    fun createUsers() {
+      dataBuilder.generalUser()
+        .username("STAFF_GENERAL")
+        .firstName("JANE")
+        .lastName("SMITH")
+        .withPrimaryEmail("jane@example.com")
+        .status(AccountStatus.LOCKED)
+        .withAdminAccount("STAFF_ADMIN")
+        .buildAndSave()
+      dataBuilder.saveUser(defaultUser().copy(legacyStaffId = 123457, firstName = "NO", lastName = "ACCOUNT"))
+    }
+
+    @AfterAll
+    fun deleteUsers() = dataBuilder.deleteAll()
+
+    @Test
+    fun `requires authentication`() {
+      webTestClient.get().uri("/users/staff/123456").exchange().expectStatus().isUnauthorized
+    }
+
+    @Test
+    fun `requires an authorised role`() {
+      webTestClient.get().uri("/users/staff/123456")
+        .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
+        .exchange().expectStatus().isForbidden
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["ROLE_MAINTAIN_ACCESS_ROLES_ADMIN", "ROLE_MAINTAIN_ACCESS_ROLES", "ROLE_VIEW_NOMIS_STAFF_DETAILS"])
+    fun `accepts authorised roles`(role: String) {
+      webTestClient.get().uri("/users/staff/123456")
+        .headers(setAuthorisation(roles = listOf(role)))
+        .exchange().expectStatus().isOk
+    }
+
+    @Test
+    fun `unknown staff ID returns not found`() {
+      webTestClient.get().uri("/users/staff/999999")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isNotFound
+    }
+
+    @Test
+    fun `non-numeric staff ID returns bad request`() {
+      webTestClient.get().uri("/users/staff/not-a-number")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isBadRequest
+    }
+
+    @Test
+    fun `returns both accounts including inactive accounts and caseloads`() {
+      webTestClient.get().uri("/users/staff/123456")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isOk
+        .expectBody()
+        .jsonPath("$.staffId").isEqualTo(123456)
+        .jsonPath("$.firstName").isEqualTo("Jane")
+        .jsonPath("$.lastName").isEqualTo("Smith")
+        .jsonPath("$.status").isEqualTo("ACTIVE")
+        .jsonPath("$.primaryEmail").isEqualTo("jane@example.com")
+        .jsonPath("$.generalAccount.username").isEqualTo("STAFF_GENERAL")
+        .jsonPath("$.generalAccount.active").isEqualTo(false)
+        .jsonPath("$.generalAccount.accountType").isEqualTo("GENERAL")
+        .jsonPath("$.generalAccount.activeCaseload.id").isEqualTo("WWI")
+        .jsonPath("$.generalAccount.caseloads[0].id").isEqualTo("WWI")
+        .jsonPath("$.adminAccount.username").isEqualTo("STAFF_ADMIN")
+        .jsonPath("$.adminAccount.active").isEqualTo(true)
+        .jsonPath("$.adminAccount.accountType").isEqualTo("ADMIN")
+        .jsonPath("$.adminAccount.activeCaseload").doesNotExist()
+        .jsonPath("$.adminAccount.caseloads").isArray
+        .jsonPath("$.adminAccount.caseloads.length()").isEqualTo(0)
+    }
+
+    @Test
+    fun `omits missing accounts and email`() {
+      webTestClient.get().uri("/users/staff/123457")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isOk
+        .expectBody().json(
+          """{"staffId":123457,"firstName":"No","lastName":"Account","status":"ACTIVE"}""",
+          JsonCompareMode.STRICT,
+        )
+    }
+  }
 
   @DisplayName("GET /users/basic/{username}")
   @Nested
