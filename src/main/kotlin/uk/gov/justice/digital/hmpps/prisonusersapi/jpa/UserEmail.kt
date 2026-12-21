@@ -27,11 +27,11 @@ data class UserEmail(
   @Column(name = "email")
   val email: String,
 
-  val isPrimary: Boolean,
+  var isPrimary: Boolean,
   val createdBy: String,
   val createdTimestamp: LocalDateTime,
-  val modifiedBy: String? = null,
-  val modifiedTimestamp: LocalDateTime? = null,
+  var modifiedBy: String? = null,
+  var modifiedTimestamp: LocalDateTime? = null,
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "user_id")
