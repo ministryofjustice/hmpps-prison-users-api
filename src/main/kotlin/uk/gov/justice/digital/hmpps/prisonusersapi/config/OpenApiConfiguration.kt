@@ -1,8 +1,10 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.config
 
+import io.swagger.v3.oas.models.Components
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.info.Contact
 import io.swagger.v3.oas.models.info.Info
+import io.swagger.v3.oas.models.security.SecurityRequirement
 import io.swagger.v3.oas.models.security.SecurityScheme
 import io.swagger.v3.oas.models.servers.Server
 import org.springframework.boot.info.BuildProperties
@@ -30,12 +32,37 @@ class OpenApiConfiguration(buildProperties: BuildProperties) {
       Info().title("HMPPS Prison Users Api").version(version)
         .contact(Contact().name("HMPPS Digital Studio").email("feedback@digital.justice.gov.uk")),
     )
-  // TODO Add security schema and roles in `.components()` and `.addSecurityItem()`
+    .components(
+      Components().apply {
+        addSecuritySchemes(
+          BEARER_JWT,
+          SecurityScheme().addBearerJwtRequirement().description("Any valid HMPPS Auth access token; no specific role is required."),
+        )
+        SECURITY_ROLES.forEach { role ->
+          addSecuritySchemes(role, SecurityScheme().addBearerJwtRequirement().description("A HMPPS Auth access token with the `ROLE_$role` role."))
+        }
+      },
+    )
+    // Role-neutral default shown at the top level; each operation declares its own roles via @SecurityRequirement
+    .addSecurityItem(SecurityRequirement().addList(BEARER_JWT))
+
+  companion object {
+    const val BEARER_JWT = "bearer-jwt"
+
+    private val SECURITY_ROLES = listOf(
+      "MAINTAIN_ACCESS_ROLES",
+      "MAINTAIN_ACCESS_ROLES_ADMIN",
+      "MANAGE_NOMIS_USER_ACCOUNT",
+      "VIEW_NOMIS_STAFF_DETAILS",
+      "PRISON_USERS_API__MIGRATION__RW",
+      "PRISON_USERS_API__SYNC__RW",
+      "CREATE_USER",
+    )
+  }
 }
 
-private fun SecurityScheme.addBearerJwtRequirement(role: String): SecurityScheme = type(SecurityScheme.Type.HTTP)
+private fun SecurityScheme.addBearerJwtRequirement(): SecurityScheme = type(SecurityScheme.Type.HTTP)
   .scheme("bearer")
   .bearerFormat("JWT")
   .`in`(SecurityScheme.In.HEADER)
   .name("Authorization")
-  .description("A HMPPS Auth access token with the `$role` role.")

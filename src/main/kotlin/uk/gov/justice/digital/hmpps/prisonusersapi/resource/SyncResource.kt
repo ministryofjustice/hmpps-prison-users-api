@@ -29,7 +29,7 @@ class SyncResource(
   @Operation(
     summary = "Sync user updates from NOMIS to Prison Users API",
     description = "Updates an existing Prison User by the legacy staffId. The user must already exist (e.g. via migration); otherwise 404 is returned. Requires role ROLE_PRISON_USERS_API__SYNC__RW",
-    security = [SecurityRequirement(name = "ROLE_PRISON_USERS_API__SYNC__RW")],
+    security = [SecurityRequirement(name = "PRISON_USERS_API__SYNC__RW")],
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
       content = [
         Content(
@@ -80,7 +80,7 @@ class SyncResource(
   @Operation(
     summary = "Delete a Prison User and all linked data",
     description = "Deletes a Prison User by the legacy staffId, including linked accounts, roles, emails, and caseload links. Requires role ROLE_PRISON_USERS_API__SYNC__RW",
-    security = [SecurityRequirement(name = "ROLE_PRISON_USERS_API__SYNC__RW")],
+    security = [SecurityRequirement(name = "PRISON_USERS_API__SYNC__RW")],
     responses = [
       ApiResponse(
         responseCode = "204",
