@@ -558,6 +558,24 @@ class UserManagementResourceIntTest(
           description = "$legacyStaffId Prison user email has been updated",
         )
       }
+
+      @Test
+      fun `should store email in lower case`() {
+        webTestClient.put().uri("/users/marco.rossi/change-email")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .bodyValue("Marco.New@Example.COM")
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.primaryEmail").isEqualTo("marco.new@example.com")
+
+        webTestClient.get().uri("/users/marco.rossi")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.primaryEmail").isEqualTo("marco.new@example.com")
+      }
     }
   }
 
