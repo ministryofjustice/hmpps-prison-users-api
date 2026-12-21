@@ -46,7 +46,7 @@ class UserAccountManagementService(
     usersRepository.flush()
     userAccount.user.addUserEmail(
       UserEmail(
-        email = email,
+        email = email.lowercase(),
         isPrimary = true,
         createdBy = hmppsAuthenticationHolder.principal,
         createdTimestamp = LocalDateTime.now(clock),
