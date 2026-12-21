@@ -13,11 +13,7 @@ dependencies {
   implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
   implementation("io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:2.34.0")
   implementation("io.opentelemetry:opentelemetry-extension-kotlin:1.69.0")
-  implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
-  // Temporarily pin swagger-ui for dompurify issues CVE-2026-11680(2-4)
-  constraints {
-    implementation("org.webjars:swagger-ui:5.34.1")
-  }
+  implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
 
   implementation("org.springframework.boot:spring-boot-starter-flyway")
   implementation("org.flywaydb:flyway-core")
@@ -36,9 +32,6 @@ dependencies {
   testImplementation("org.wiremock:wiremock-standalone:3.13.3")
   testImplementation("org.testcontainers:testcontainers-localstack:2.0.5")
   testImplementation("org.awaitility:awaitility-kotlin:4.4.0")
-  testImplementation("io.swagger.parser.v3:swagger-parser:2.1.49") {
-    exclude(group = "io.swagger.core.v3")
-  }
 }
 
 kotlin {
