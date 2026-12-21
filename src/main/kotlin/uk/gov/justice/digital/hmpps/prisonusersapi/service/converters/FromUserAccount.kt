@@ -4,7 +4,11 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountBasicDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountCaseloadDetail
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.Caseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserCaseloadAdministrator
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserCaseloadAdministratorId
+import java.time.LocalDateTime
 
 fun UserAccount.toUserAccountCaseloadDetail(removeDpsCaseload: Boolean = false): UserAccountCaseloadDetail = UserAccountCaseloadDetail(
   username = this.username,
@@ -46,4 +50,13 @@ fun UserAccount.toUserAccountDetails(): UserAccountDetails = UserAccountDetails(
   active = this.isActive(),
   staffStatus = this.user.status.name,
   lastLogonDate = this.lastLoggedIn,
+)
+
+fun UserAccount.toUserCaseloadAdministrator(caseload: Caseload, createdBy: String, createdTimestamp: LocalDateTime): UserCaseloadAdministrator = UserCaseloadAdministrator(
+  id = UserCaseloadAdministratorId(username = username, caseloadId = caseload.id),
+  caseload = caseload,
+  userAccount = this,
+  active = true,
+  createdBy = createdBy,
+  createdTimestamp = createdTimestamp,
 )

@@ -1,10 +1,13 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.resource
 
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
@@ -447,6 +450,66 @@ class UserResourceIntTest(
         "INSERT INTO user_caseload_members (username, caseload_id, start_date, active, created_by) VALUES (:username, :caseloadId, :startDate, :active, 'TEST')",
         mapOf("username" to username, "caseloadId" to caseloadId, "startDate" to LocalDate.now(), "active" to active),
       )
+    }
+  }
+
+  @DisplayName("GET /users/attributes/lastnames")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  inner class FindAllUserLastNames {
+
+    @BeforeAll
+    internal fun createUsers() {
+      with(dataBuilder) {
+        generalUser().username("michael.jones").legacyStaffId(800001).lastName("JONES")
+          .status(AccountStatus.EXPIRED_GRACE).buildAndSave()
+        generalUser().username("sarah.roberts").legacyStaffId(800002).lastName("Roberts")
+          .status(AccountStatus.LOCKED_TIMED).buildAndSave()
+      }
+    }
+
+    @AfterAll
+    internal fun deleteUsers() = dataBuilder.deleteAll()
+
+    @Test
+    fun `access unauthorized when no authority`() {
+      webTestClient.get().uri("/users/attributes/lastnames")
+        .exchange()
+        .expectStatus().isUnauthorized
+    }
+
+    @Test
+    fun `access forbidden when no role`() {
+      webTestClient.get().uri("/users/attributes/lastnames")
+        .headers(setAuthorisation(roles = listOf()))
+        .exchange()
+        .expectStatus().isForbidden
+    }
+
+    @Test
+    fun `access forbidden with wrong role`() {
+      webTestClient.get().uri("/users/attributes/lastnames")
+        .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+        .exchange()
+        .expectStatus().isForbidden
+    }
+
+    @Test
+    fun `get all usernames and capitalised last names`() {
+      webTestClient.get().uri("/users/attributes/lastnames")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange()
+        .expectStatus().isOk
+        .expectBody()
+        .json(
+          """
+          [
+            {"username": "michael.jones", "lastName": "Jones"},
+            {"username": "sarah.roberts", "lastName": "Roberts"}
+          ]
+          """.trimIndent(),
+        )
+        .jsonPath("$.length()").isEqualTo(2)
     }
   }
 }

@@ -41,6 +41,7 @@ class MigrateResource(
       ApiResponse(
         responseCode = "201",
         description = "Prison User migration successful.",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = PrisonUserMigrationResponse::class))],
       ),
       ApiResponse(
         responseCode = "400",

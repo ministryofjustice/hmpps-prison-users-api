@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.prisonusersapi.service
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.instrumentation.annotations.WithSpan
@@ -52,12 +53,13 @@ class SnsService(
   }
 }
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 data class AdditionalInformation(
   /** Internal ID */
   val userId: UUID,
 
   val legacyStaffId: Long,
-  val username: String,
+  val username: String? = null,
 )
 
 data class HMPPSDomainEvent(
@@ -113,5 +115,9 @@ enum class PrisonUserDomainEventType(
   USER_ACCOUNT_ACCESSIBLE_CASELOADS_UPDATED(
     "prison-users.user.accessible.caseloads.updated",
     "Prison user accessible caseloads have been updated, can also include active caseload update",
+  ),
+  USER_CREATED(
+    "prison-users.user.created",
+    "Prison user has been created",
   ),
 }

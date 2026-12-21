@@ -43,27 +43,33 @@ abstract class SqsIntegrationTestBase : IntegrationTestBase() {
   fun assertThatDomainEventWasSent(
     eventType: String,
     legacyStaffId: Long,
-    username: String,
+    username: String? = null,
+    description: String? = null,
   ) {
-    getDomainEvents(1).let {
-      val event = it[0]
-      assertThat(event.eventType).isEqualTo(eventType)
-      assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
+    val rawEvent = getRawDomainEvents(1).single()
+    val event = objectMapper.readValue(rawEvent, HMPPSDomainEvent::class.java)
+    assertThat(event.eventType).isEqualTo(eventType)
+    assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(legacyStaffId)
+    description?.let { assertThat(event.description).isEqualTo(it) }
+    if (username == null) {
+      assertThat(objectMapper.readTree(rawEvent).path("additionalInformation").has("username")).isFalse()
+    } else {
       assertThat(event.additionalInformation?.username).isEqualTo(username)
     }
   }
 
-  fun getDomainEvents(messageCount: Int = 1): List<HMPPSDomainEvent> {
+  fun getDomainEvents(messageCount: Int = 1): List<HMPPSDomainEvent> = getRawDomainEvents(messageCount).map { objectMapper.readValue(it, HMPPSDomainEvent::class.java) }
+
+  private fun getRawDomainEvents(messageCount: Int): List<String> {
     val sqsClient = testDomainEventQueue.sqsClient
 
-    val messages: MutableList<HMPPSDomainEvent> = mutableListOf()
+    val messages: MutableList<String> = mutableListOf()
     await untilCallTo {
       messages.addAll(
         sqsClient.receiveMessage(ReceiveMessageRequest.builder().queueUrl(testDomainEventQueue.queueUrl).build())
           .get()
           .messages()
-          .map { objectMapper.readValue(it.body(), HMPPSMessage::class.java) }
-          .map { objectMapper.readValue(it.Message, HMPPSDomainEvent::class.java) },
+          .map { objectMapper.readValue(it.body(), HMPPSMessage::class.java).Message },
       )
     } matches { messages.size == messageCount }
 

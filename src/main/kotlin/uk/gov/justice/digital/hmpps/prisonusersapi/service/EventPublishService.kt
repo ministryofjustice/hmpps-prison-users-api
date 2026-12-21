@@ -15,15 +15,16 @@ class EventPublishService(
     eventType: PrisonUserDomainEventType,
     additionalInformation: AdditionalInformation,
   ) {
+    val userIdentifier = additionalInformation.username ?: additionalInformation.legacyStaffId
     try {
       snsService.publishDomainEvent(
         eventType = eventType,
-        description = "${additionalInformation.username} ${eventType.description}",
+        description = "$userIdentifier ${eventType.description}",
         occurredAt = OffsetDateTime.now(clock),
         additionalInformation = additionalInformation,
       )
     } catch (e: Exception) {
-      log.error("Failed to publish domain event $eventType for user ${additionalInformation.username}", e)
+      log.error("Failed to publish domain event $eventType for user $userIdentifier", e)
     }
   }
 

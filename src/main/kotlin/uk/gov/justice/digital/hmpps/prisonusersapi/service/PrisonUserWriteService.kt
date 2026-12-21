@@ -310,7 +310,3 @@ class PrisonUserWriteService(
     userCaseloadMemberRepository.flush()
   }
 }
-
-class ActiveCaseloadNotInUserAccessibleCaseloadsException(message: String?) : RuntimeException(message)
-
-class CaseloadNotFoundException(message: String?) : RuntimeException(message)
