@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserQueryService
 
@@ -106,6 +107,29 @@ class UserResource(
     @RequestBody
     usernames: List<String>,
   ) = userQueryService.findUserBasicDetails(usernames)
+
+  @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_VIEW_NOMIS_STAFF_DETAILS')")
+  @GetMapping("/staff/{staffId}")
+  @Operation(
+    summary = "Get staff details by legacy staff ID",
+    description = "Returns staff details and any general and admin accounts. Requires role ROLE_MAINTAIN_ACCESS_ROLES_ADMIN, ROLE_MAINTAIN_ACCESS_ROLES or ROLE_VIEW_NOMIS_STAFF_DETAILS",
+    security = [
+      SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES_ADMIN"),
+      SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES"),
+      SecurityRequirement(name = "VIEW_NOMIS_STAFF_DETAILS"),
+    ],
+    responses = [
+      ApiResponse(responseCode = "200", description = "Staff information returned"),
+      ApiResponse(responseCode = "400", description = "Invalid staff ID", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+      ApiResponse(responseCode = "401", description = "Unauthorized", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+      ApiResponse(responseCode = "403", description = "Forbidden", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+      ApiResponse(responseCode = "404", description = "Staff not found", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+    ],
+  )
+  fun getUserDetailsByStaffId(
+    @Schema(description = "Legacy staff ID", example = "234232", required = true)
+    @PathVariable staffId: Long,
+  ): UserDetails = userQueryService.findByStaffId(staffId)
 
   @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_MANAGE_NOMIS_USER_ACCOUNT', 'ROLE_VIEW_NOMIS_STAFF_DETAILS')")
   @GetMapping("/{username}")
