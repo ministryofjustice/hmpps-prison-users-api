@@ -9,6 +9,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAdministeredBy
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.User
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadMemberRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsersRepository
@@ -44,14 +45,20 @@ class UserQueryService(
   }
 
   fun findByStaffId(staffId: Long): UserDetails {
-    val user = usersRepository.findByLegacyStaffId(staffId)
-      .orElseThrow(UserNotFoundException("Staff ID $staffId not found"))
+    val user = findStaffUser(staffId)
     val accounts = userAccountRepository.findAllByUserUserId(requireNotNull(user.userId))
     return user.toUserDetails(
       accounts.firstOrNull { it.accountType == UsageType.GENERAL },
       accounts.firstOrNull { it.accountType == UsageType.ADMIN },
     ).copy(firstName = user.firstName.capitalizeFully(), lastName = user.lastName.capitalizeFully())
   }
+  fun findEmailsByStaffId(staffId: Long): List<String> {
+    val user = findStaffUser(staffId)
+    return user.userEmails.map { it.email }
+  }
+
+  private fun findStaffUser(staffId: Long): User = usersRepository.findByLegacyStaffId(staffId)
+    .orElseThrow(UserNotFoundException("Staff ID $staffId not found"))
 
   fun isAdministeredBy(username: String, localAdministratorUsername: String) = UserAdministeredBy(
     username = username,

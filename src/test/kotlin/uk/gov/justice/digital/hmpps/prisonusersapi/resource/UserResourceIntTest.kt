@@ -19,6 +19,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.defaultUser
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserEmail
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -114,6 +115,87 @@ class UserResourceIntTest(
           """{"staffId":123457,"firstName":"No","lastName":"Account","status":"ACTIVE"}""",
           JsonCompareMode.STRICT,
         )
+    }
+  }
+
+  @DisplayName("GET /users/staff/{staffId}/emails")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  inner class GetStaffEmails {
+    @BeforeAll
+    fun createUsers() {
+      val withEmails = defaultUser().copy(legacyStaffId = 223456, firstName = "WITH", lastName = "EMAILS")
+      listOf("primary@justice.gov.uk" to true, "other@example.com" to false).forEach { [address, primary] ->
+        withEmails.addUserEmail(
+          UserEmail(email = address, isPrimary = primary, createdBy = "TEST", createdTimestamp = LocalDateTime.now(), user = withEmails),
+        )
+      }
+      dataBuilder.saveUser(withEmails)
+      dataBuilder.saveUser(defaultUser().copy(legacyStaffId = 223457, firstName = "NO", lastName = "EMAILS"))
+    }
+
+    @AfterAll
+    fun deleteUsers() = dataBuilder.deleteAll()
+
+    @Test
+    fun `requires authentication`() {
+      webTestClient.get().uri("/users/staff/223456/emails").exchange().expectStatus().isUnauthorized
+    }
+
+    @Test
+    fun `requires an authorised role`() {
+      webTestClient.get().uri("/users/staff/223456/emails")
+        .headers(setAuthorisation(roles = listOf("ROLE_MANAGE_NOMIS_USER_ACCOUNT")))
+        .exchange().expectStatus().isForbidden
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+      strings = [
+        "ROLE_MAINTAIN_ACCESS_ROLES_ADMIN",
+        "ROLE_MAINTAIN_ACCESS_ROLES",
+        "ROLE_VIEW_NOMIS_STAFF_DETAILS",
+        "ROLE_STAFF_SEARCH",
+      ],
+    )
+    fun `accepts authorised roles`(role: String) {
+      webTestClient.get().uri("/users/staff/223456/emails")
+        .headers(setAuthorisation(roles = listOf(role)))
+        .exchange().expectStatus().isOk
+    }
+
+    @Test
+    fun `unknown staff ID returns not found`() {
+      webTestClient.get().uri("/users/staff/999999/emails")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isNotFound
+    }
+
+    @Test
+    fun `non-numeric staff ID returns bad request`() {
+      webTestClient.get().uri("/users/staff/not-a-number/emails")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isBadRequest
+    }
+
+    @Test
+    fun `returns all emails for staff`() {
+      webTestClient.get().uri("/users/staff/223456/emails")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isOk
+        .expectBody().json(
+          """["primary@justice.gov.uk","other@example.com"]""",
+          JsonCompareMode.LENIENT,
+        )
+        .jsonPath("$.length()").isEqualTo(2)
+    }
+
+    @Test
+    fun `returns empty list when staff has no emails`() {
+      webTestClient.get().uri("/users/staff/223457/emails")
+        .headers(setAuthorisation(roles = listOf("ROLE_VIEW_NOMIS_STAFF_DETAILS")))
+        .exchange().expectStatus().isOk
+        .expectBody().json("[]", JsonCompareMode.STRICT)
     }
   }
 
