@@ -57,6 +57,7 @@ class OpenApiConfiguration(buildProperties: BuildProperties) {
       "PRISON_USERS_API__MIGRATION__RW",
       "PRISON_USERS_API__SYNC__RW",
       "CREATE_USER",
+      "STAFF_SEARCH",
     )
   }
 }

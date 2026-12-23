@@ -131,6 +131,30 @@ class UserResource(
     @PathVariable staffId: Long,
   ): UserDetails = userQueryService.findByStaffId(staffId)
 
+  @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_VIEW_NOMIS_STAFF_DETAILS', 'ROLE_STAFF_SEARCH')")
+  @GetMapping("/staff/{staffId}/emails")
+  @Operation(
+    summary = "Get staff emails by legacy staff ID",
+    description = "Returns staff emails. Requires role ROLE_MAINTAIN_ACCESS_ROLES_ADMIN, ROLE_MAINTAIN_ACCESS_ROLES, ROLE_VIEW_NOMIS_STAFF_DETAILS or ROLE_STAFF_SEARCH",
+    security = [
+      SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES_ADMIN"),
+      SecurityRequirement(name = "MAINTAIN_ACCESS_ROLES"),
+      SecurityRequirement(name = "VIEW_NOMIS_STAFF_DETAILS"),
+      SecurityRequirement(name = "STAFF_SEARCH"),
+    ],
+    responses = [
+      ApiResponse(responseCode = "200", description = "Staff emails returned"),
+      ApiResponse(responseCode = "400", description = "Invalid staff ID", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+      ApiResponse(responseCode = "401", description = "Unauthorized", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+      ApiResponse(responseCode = "403", description = "Forbidden", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+      ApiResponse(responseCode = "404", description = "Staff not found", content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))]),
+    ],
+  )
+  fun getUserEmailsByStaffId(
+    @Schema(description = "Legacy staff ID", example = "234232", required = true)
+    @PathVariable staffId: Long,
+  ): List<String> = userQueryService.findEmailsByStaffId(staffId)
+
   @PreAuthorize("hasAnyRole('ROLE_MAINTAIN_ACCESS_ROLES_ADMIN', 'ROLE_MAINTAIN_ACCESS_ROLES', 'ROLE_MANAGE_NOMIS_USER_ACCOUNT', 'ROLE_VIEW_NOMIS_STAFF_DETAILS')")
   @GetMapping("/{username}")
   @Operation(
