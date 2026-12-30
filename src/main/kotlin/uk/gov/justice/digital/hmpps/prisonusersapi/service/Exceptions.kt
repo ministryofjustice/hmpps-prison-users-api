@@ -17,3 +17,5 @@ class UserAccessibleCaseloadAlreadyExistsException(message: String?) : RuntimeEx
 class ActiveCaseloadNotInUserAccessibleCaseloadsException(message: String?) : RuntimeException(message)
 
 class CaseloadNotFoundException(message: String?) : RuntimeException(message)
+
+class LinkedAccountNotGeneralException(message: String?) : RuntimeException(message)

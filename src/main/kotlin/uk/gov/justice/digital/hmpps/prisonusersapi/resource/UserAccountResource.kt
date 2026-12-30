@@ -116,7 +116,7 @@ class UserAccountResource(
       ),
       ApiResponse(
         responseCode = "400",
-        description = "Incorrect request to link local admin account",
+        description = "Incorrect request, username already in use, linked account is not a general account, or user already has an admin account",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
       ApiResponse(
@@ -127,6 +127,11 @@ class UserAccountResource(
       ApiResponse(
         responseCode = "403",
         description = "Incorrect permissions to link a local admin account",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "Linked user account or local admin group (caseload) not found",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
       ApiResponse(
@@ -144,14 +149,14 @@ class UserAccountResource(
     @RequestBody @Valid
     linkedLocalAdminUserRequest: CreateLinkedLocalAdminUserRequest,
   ): UserDetails {
-    val (linkedUser, linkedUserDetails) = localAdminAccountService.linkLocalAdminAccount(linkedUsername, linkedLocalAdminUserRequest)
+    val (adminAccount, linkedUserDetails) = localAdminAccountService.linkLocalAdminAccount(linkedUsername, linkedLocalAdminUserRequest)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.LINKED_LOCAL_ADMIN_ACCOUNT_CREATED,
       additionalInformation = AdditionalInformation(
-        userId = linkedUser.userId!!,
-        legacyStaffId = linkedUser.legacyStaffId,
-        username = linkedLocalAdminUserRequest.username,
+        userId = adminAccount.user.userId!!,
+        legacyStaffId = adminAccount.user.legacyStaffId,
+        username = adminAccount.username,
       ),
     )
 

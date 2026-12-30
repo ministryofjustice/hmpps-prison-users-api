@@ -5,6 +5,7 @@ import org.hibernate.exception.ConstraintViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetailsCreator
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLinkedLocalAdminUserRequest
@@ -12,7 +13,6 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLocalAdmin
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.CENTRAL_ADMIN_CASELOAD
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.Caseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.DPS_CASELOAD
-import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.User
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.CaseloadRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
@@ -53,17 +53,16 @@ class LocalAdminAccountService(
     return userAccount
   }
 
-  fun linkLocalAdminAccount(linkedUsername: String, linkedUserRequest: CreateLinkedLocalAdminUserRequest): Pair<User, UserDetails> {
+  fun linkLocalAdminAccount(linkedUsername: String, linkedUserRequest: CreateLinkedLocalAdminUserRequest): Pair<UserAccount, UserDetails> {
     checkIfAccountAlreadyExists(linkedUserRequest.username.uppercase())
 
-    val userAccountToLink = userAccountRepository.findWithUserAndActiveCaseloadByUsername(linkedUsername)
-      .orElseThrow { UserNotFoundException("Linked User Account $linkedUsername not found") }
-
-    if (userAccountRepository.existsAdminAccountByUserId(userAccountToLink.user.userId!!)) {
-      throw UserAlreadyExistsException("Admin account already exists for this user")
-    }
-
-    return userAccountLocker.withLockedUserAccount(userAccountToLink.username) {
+    return userAccountLocker.withLockedUserAccount(linkedUsername.uppercase()) { userAccountToLink ->
+      if (userAccountToLink.accountType != UsageType.GENERAL) {
+        throw LinkedAccountNotGeneralException("Linked user account ${userAccountToLink.username} is not a general account")
+      }
+      if (userAccountRepository.existsAdminAccountByUserId(userAccountToLink.user.userId!!)) {
+        throw UserAlreadyExistsException("Admin account already exists for this user")
+      }
       createLinkedLocalAdminUserAccount(linkedUserRequest, userAccountToLink)
     }
   }
@@ -71,7 +70,7 @@ class LocalAdminAccountService(
   private fun createLinkedLocalAdminUserAccount(
     linkedUserRequest: CreateLinkedLocalAdminUserRequest,
     userAccountToLink: UserAccount,
-  ): Pair<User, UserDetails> {
+  ): Pair<UserAccount, UserDetails> {
     val localAdminGroup = caseloadRepository.findByIdOrNull(linkedUserRequest.localAdminGroup)
       ?: throw CaseloadNotFoundException("Caseload ${linkedUserRequest.localAdminGroup} not found")
 
@@ -81,7 +80,7 @@ class LocalAdminAccountService(
 
     val userAccount = withAdminCaseloads(linkedUserRequest.toLocalAdminUserAccount(user, principal, now), now)
     persistAdminUserAccount(userAccount, localAdminGroup, now)
-    return Pair(user, userDetailsCreator.createUserDetails(userAccount))
+    return Pair(userAccount, userDetailsCreator.createUserDetails(userAccount))
   }
 
   private fun persistAdminUserAccount(userAccount: UserAccount, localAdminGroup: Caseload, now: LocalDateTime) {
