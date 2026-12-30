@@ -144,7 +144,7 @@ class UserAccountResource(
     @RequestBody @Valid
     linkedLocalAdminUserRequest: CreateLinkedLocalAdminUserRequest,
   ): UserDetails {
-    val [linkedUser, linkedUserDetails] = localAdminAccountService.linkLocalAdminAccount(linkedUsername, linkedLocalAdminUserRequest)
+    val (linkedUser, linkedUserDetails) = localAdminAccountService.linkLocalAdminAccount(linkedUsername, linkedLocalAdminUserRequest)
 
     eventPublishService.publishEvent(
       eventType = PrisonUserDomainEventType.LINKED_LOCAL_ADMIN_ACCOUNT_CREATED,

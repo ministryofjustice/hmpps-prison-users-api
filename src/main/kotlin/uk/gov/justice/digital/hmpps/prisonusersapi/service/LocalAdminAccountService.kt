@@ -72,7 +72,6 @@ class LocalAdminAccountService(
     linkedUserRequest: CreateLinkedLocalAdminUserRequest,
     userAccountToLink: UserAccount,
   ): Pair<User, UserDetails> {
-
     val localAdminGroup = caseloadRepository.findByIdOrNull(linkedUserRequest.localAdminGroup)
       ?: throw CaseloadNotFoundException("Caseload ${linkedUserRequest.localAdminGroup} not found")
 
