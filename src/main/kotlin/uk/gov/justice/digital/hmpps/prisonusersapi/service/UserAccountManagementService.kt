@@ -3,14 +3,13 @@ package uk.gov.justice.digital.hmpps.prisonusersapi.service
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetailsCreator
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserEmail
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UsersRepository
-import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserDetails
 import uk.gov.justice.hmpps.kotlin.auth.HmppsAuthenticationHolder
 import java.time.Clock
 import java.time.LocalDateTime
@@ -23,6 +22,7 @@ class UserAccountManagementService(
   private val userAccountLocker: UserAccountLocker,
   private val clock: Clock,
   private val hmppsAuthenticationHolder: HmppsAuthenticationHolder,
+  private val userDetailsCreator: UserDetailsCreator,
 ) {
 
   fun unlockUser(username: String): UserAccount = userAccountLocker.withLockedUserAccount(username) { userAccount ->
@@ -54,7 +54,7 @@ class UserAccountManagementService(
       ),
     )
     usersRepository.save(userAccount.user)
-    return createUserDetails(userAccount)
+    return userDetailsCreator.createUserDetails(userAccount)
   }
 
   private fun updateUserName(
@@ -67,7 +67,7 @@ class UserAccountManagementService(
     userAccount.user.modifiedBy = hmppsAuthenticationHolder.principal
     userAccount.user.modifiedTimestamp = LocalDateTime.now(clock)
     usersRepository.save(userAccount.user)
-    return createUserDetails(userAccount)
+    return userDetailsCreator.createUserDetails(userAccount)
   }
 
   private fun updateLastLoggedIn(userAccount: UserAccount): UserAccount {
@@ -87,12 +87,5 @@ class UserAccountManagementService(
     userAccount.modifiedTimestamp = LocalDateTime.now(clock)
 
     return userAccountRepository.save(userAccount)
-  }
-
-  private fun createUserDetails(userAccount: UserAccount): UserDetails {
-    val userAccounts = userAccountRepository.findAllByUserUserId(userAccount.user.userId!!)
-    val generalAccount = userAccounts.firstOrNull { it.isActive() && it.accountType == UsageType.GENERAL }
-    val adminAccount = userAccounts.firstOrNull { it.isActive() && it.accountType == UsageType.ADMIN }
-    return userAccount.user.toUserDetails(generalAccount, adminAccount)
   }
 }

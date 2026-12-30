@@ -6,9 +6,11 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -16,6 +18,8 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.prisonusersapi.config.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserAccountDetails
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLinkedLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.AdditionalInformation
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.EventPublishService
@@ -88,5 +92,69 @@ class UserAccountResource(
       ),
     )
     return userAccount.toUserAccountDetails()
+  }
+
+  @PreAuthorize("hasRole('ROLE_CREATE_USER')")
+  @PostMapping("/link-local-admin-account/{linkedUsername}")
+  @ResponseStatus(HttpStatus.CREATED)
+  @Operation(
+    summary = "Link a local admin user account to an existing general account.",
+    description = "Can only be linked to an general account. Can only be linked to an account that doesn't already have one admin account. Requires role ROLE_CREATE_USER",
+    security = [SecurityRequirement(name = "CREATE_USER")],
+    requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+      content = [
+        Content(
+          mediaType = "application/json",
+          schema = Schema(implementation = CreateLinkedLocalAdminUserRequest::class),
+        ),
+      ],
+    ),
+    responses = [
+      ApiResponse(
+        responseCode = "201",
+        description = "Staff local admin account information returned",
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "Incorrect request to link local admin account",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Incorrect permissions to link a local admin account",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "409",
+        description = "Data integrity violation or user lock could not be acquired",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  fun linkLocalAdminAccount(
+    @Schema(description = "Attach account to an existing general user account", example = "testuser2", required = true)
+    @PathVariable
+    @Size(max = 30, min = 1, message = "Username must be between 1 and 30")
+    linkedUsername: String,
+    @RequestBody @Valid
+    linkedLocalAdminUserRequest: CreateLinkedLocalAdminUserRequest,
+  ): UserDetails {
+    val [linkedUser, linkedUserDetails] = localAdminAccountService.linkLocalAdminAccount(linkedUsername, linkedLocalAdminUserRequest)
+
+    eventPublishService.publishEvent(
+      eventType = PrisonUserDomainEventType.LINKED_LOCAL_ADMIN_ACCOUNT_CREATED,
+      additionalInformation = AdditionalInformation(
+        userId = linkedUser.userId!!,
+        legacyStaffId = linkedUser.legacyStaffId,
+        username = linkedLocalAdminUserRequest.username,
+      ),
+    )
+
+    return linkedUserDetails
   }
 }

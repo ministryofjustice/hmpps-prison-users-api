@@ -120,4 +120,8 @@ enum class PrisonUserDomainEventType(
     "prison-users.user.created",
     "Prison user has been created",
   ),
+  LINKED_LOCAL_ADMIN_ACCOUNT_CREATED(
+    "prison-users.user.linked.local.admin.account.created",
+    "Prison user linked local admin account has been created",
+  ),
 }
