@@ -4,12 +4,14 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
+import org.springframework.test.web.reactive.server.EntityExchangeResult
 import org.springframework.test.web.reactive.server.WebTestClient
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -19,6 +21,8 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.SqsIntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.DataBuilder
+import uk.gov.justice.digital.hmpps.prisonusersapi.integration.helper.UserLockHelper
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccessibleCaseloadRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserCaseloadAdministratorRepository
@@ -37,7 +41,12 @@ class UserAccountResourceIntTest(
   @Autowired private val userCaseloadAdministratorRepository: UserCaseloadAdministratorRepository,
   @Autowired private val transactionTemplate: TransactionTemplate,
   @Autowired private val transactionManager: PlatformTransactionManager,
+  @Autowired private val userLockHelper: UserLockHelper,
 ) : SqsIntegrationTestBase() {
+
+  private fun assertNoEventPublished() {
+    assertThat(testDomainEventQueue.sqsClient.countMessagesOnQueue(testDomainEventQueue.queueUrl).get()).isZero()
+  }
 
   @DisplayName("POST /users/local-admin-account")
   @Nested
@@ -65,10 +74,6 @@ class UserAccountResourceIntTest(
       .contentType(MediaType.APPLICATION_JSON)
       .bodyValue(body)
       .exchange()
-
-    private fun assertNoEventPublished() {
-      assertThat(testDomainEventQueue.sqsClient.countMessagesOnQueue(testDomainEventQueue.queueUrl).get()).isZero()
-    }
 
     @Nested
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -476,6 +481,556 @@ class UserAccountResourceIntTest(
             assertThat(it.modifiedTimestamp).isNull()
           })
         }
+      }
+    }
+  }
+
+  @DisplayName("POST /users/link-local-admin-account/{linkedUsername}")
+  @Nested
+  inner class LinkLocalAdminAccount {
+
+    private fun request(
+      username: String? = "NEW_LSA",
+      localAdminGroup: String? = "MDI",
+    ) = mapOf(
+      "username" to username,
+      "localAdminGroup" to localAdminGroup,
+    ).filterValues { it != null }
+
+    private fun postLinkLocalAdminAccount(
+      linkedUsername: String = "GENERAL_USER",
+      body: Map<String, String?> = request(),
+      roles: List<String> = listOf("ROLE_CREATE_USER"),
+    ): WebTestClient.ResponseSpec = webTestClient.post().uri("/users/link-local-admin-account/{linkedUsername}", linkedUsername)
+      .headers(setAuthorisation(username = "LINK_CREATOR", roles = roles))
+      .contentType(MediaType.APPLICATION_JSON)
+      .bodyValue(body)
+      .exchange()
+
+    private fun createGeneralUser(username: String = "GENERAL_USER", legacyStaffId: Long = 1001): UserAccount = dataBuilder.generalUser()
+      .username(username)
+      .legacyStaffId(legacyStaffId)
+      .withPrimaryEmail("john.smith@justice.gov.uk")
+      .buildAndSave()
+
+    private fun createGeneralUserWithAdminAccount(): UserAccount = dataBuilder.generalUser()
+      .username("GENERAL_WITH_ADMIN")
+      .legacyStaffId(1002)
+      .withAdminAccount("EXISTING_ADMIN")
+      .buildAndSave()
+
+    private fun assertNoAdminAccountLinked(linkedUser: UserAccount, adminUsername: String = "NEW_LSA") {
+      assertThat(userAccountRepository.existsByUsername(adminUsername)).isFalse()
+      assertThat(userAccessibleCaseloadRepository.findAllByIdUsernameIn(listOf(adminUsername))).isEmpty()
+      assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf(adminUsername))).isEmpty()
+      assertThat(userAccountRepository.findAllByUserUserId(linkedUser.user.userId!!).map { it.accountType })
+        .containsExactly(UsageType.GENERAL)
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    inner class Security {
+      private lateinit var linkedUser: UserAccount
+
+      @BeforeAll
+      fun createLinkedUser() {
+        linkedUser = createGeneralUser()
+      }
+
+      @AfterAll
+      fun deleteAll() = dataBuilder.deleteAll()
+
+      @Test
+      fun `requires authentication`() {
+        webTestClient.post().uri("/users/link-local-admin-account/GENERAL_USER")
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue(request())
+          .exchange()
+          .expectStatus().isUnauthorized
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `forbidden without a role`() {
+        postLinkLocalAdminAccount(roles = emptyList())
+          .expectStatus().isForbidden
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `forbidden with the wrong role`() {
+        postLinkLocalAdminAccount(roles = listOf("ROLE_MAINTAIN_ACCESS_ROLES_ADMIN"))
+          .expectStatus().isForbidden
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertNoEventPublished()
+      }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    inner class Validation {
+      private lateinit var linkedUser: UserAccount
+
+      @BeforeAll
+      fun createLinkedUser() {
+        linkedUser = createGeneralUser()
+      }
+
+      @AfterAll
+      fun deleteAll() = dataBuilder.deleteAll()
+
+      @Test
+      fun `username must not be empty`() {
+        assertInvalidRequest(request(username = ""), "username Username must be between 1 and 30, username must not be blank")
+      }
+
+      @Test
+      fun `username must not be blank`() {
+        assertInvalidRequest(request(username = "   "), "username must not be blank")
+      }
+
+      @Test
+      fun `username must not exceed 30 characters`() {
+        assertInvalidRequest(request(username = "A".repeat(31)), "username Username must be between 1 and 30")
+      }
+
+      @Test
+      fun `local admin group must contain at least 3 characters`() {
+        assertInvalidRequest(request(localAdminGroup = "MD"), "localAdminGroup Admin group must be between 3-6 characters")
+      }
+
+      @Test
+      fun `local admin group must not be blank`() {
+        assertInvalidRequest(request(localAdminGroup = "   "), "localAdminGroup must not be blank")
+      }
+
+      @Test
+      fun `local admin group must not exceed 6 characters`() {
+        assertInvalidRequest(request(localAdminGroup = "A".repeat(7)), "localAdminGroup Admin group must be between 3-6 characters")
+      }
+
+      @Test
+      fun `reports all validation failures`() {
+        assertInvalidRequest(
+          request(username = "", localAdminGroup = "MD"),
+          "localAdminGroup Admin group must be between 3-6 characters, username Username must be between 1 and 30, username must not be blank",
+        )
+      }
+
+      @Test
+      fun `mandatory fields must be present`() {
+        listOf("username", "localAdminGroup").forEach { field ->
+          postLinkLocalAdminAccount(body = request() - field)
+            .expectStatus().isBadRequest
+            .expectBody()
+            .jsonPath("$.status").isEqualTo(400)
+            .jsonPath("$.userMessage").value<String> { assertThat(it).startsWith("Validation failure: JSON parse error") }
+        }
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `request body must be present`() {
+        webTestClient.post().uri("/users/link-local-admin-account/GENERAL_USER")
+          .headers(setAuthorisation(roles = listOf("ROLE_CREATE_USER")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .exchange()
+          .expectStatus().isBadRequest
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `linked username must not exceed 30 characters`() {
+        postLinkLocalAdminAccount(linkedUsername = "A".repeat(31))
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").value<String> {
+            assertThat(it).startsWith("Validation failure:").contains("Username must be between 1 and 30")
+          }
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertNoEventPublished()
+      }
+
+      private fun assertInvalidRequest(body: Map<String, String?>, message: String) {
+        postLinkLocalAdminAccount(body = body)
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: $message")
+
+        assertNoAdminAccountLinked(linkedUser, (body["username"] ?: "NEW_LSA").uppercase().trim())
+        assertNoEventPublished()
+      }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    inner class Failure {
+      private lateinit var linkedUser: UserAccount
+      private lateinit var userWithAdminAccount: UserAccount
+
+      @BeforeAll
+      fun createUsers() {
+        linkedUser = createGeneralUser()
+        userWithAdminAccount = createGeneralUserWithAdminAccount()
+      }
+
+      @AfterAll
+      fun deleteAll() = dataBuilder.deleteAll()
+
+      @Test
+      fun `linked user account not found`() {
+        postLinkLocalAdminAccount(linkedUsername = "not_found")
+          .expectStatus().isNotFound
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(404)
+          .jsonPath("$.userMessage").isEqualTo("User not found: User NOT_FOUND not found")
+          .jsonPath("$.developerMessage").isEqualTo("User NOT_FOUND not found")
+
+        assertThat(userAccountRepository.existsByUsername("NEW_LSA")).isFalse()
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `linked user account is not a general account`() {
+        postLinkLocalAdminAccount(linkedUsername = "EXISTING_ADMIN")
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: Linked user account EXISTING_ADMIN is not a general account")
+          .jsonPath("$.developerMessage").isEqualTo("Linked user account EXISTING_ADMIN is not a general account")
+
+        assertThat(userAccountRepository.existsByUsername("NEW_LSA")).isFalse()
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `user already has an admin account`() {
+        postLinkLocalAdminAccount(linkedUsername = "GENERAL_WITH_ADMIN")
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: Admin account already exists for this user")
+          .jsonPath("$.developerMessage").isEqualTo("Admin account already exists for this user")
+
+        assertThat(userAccountRepository.existsByUsername("NEW_LSA")).isFalse()
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `new username already in use`() {
+        postLinkLocalAdminAccount(body = request(username = "EXISTING_ADMIN"))
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(400)
+          .jsonPath("$.userMessage").isEqualTo("Validation failure: User EXISTING_ADMIN already exists")
+          .jsonPath("$.developerMessage").isEqualTo("User EXISTING_ADMIN already exists")
+
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `new username already in use with different case`() {
+        postLinkLocalAdminAccount(body = request(username = "general_user"))
+          .expectStatus().isBadRequest
+          .expectBody()
+          .jsonPath("$.developerMessage").isEqualTo("User GENERAL_USER already exists")
+
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `local admin group caseload not found`() {
+        postLinkLocalAdminAccount(body = request(localAdminGroup = "ZZZZZZ"))
+          .expectStatus().isNotFound
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(404)
+          .jsonPath("$.developerMessage").isEqualTo("Caseload ZZZZZZ not found")
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      @Test
+      fun `returns conflict without linking when the user lock wait times out`() {
+        userLockHelper.whileUserLockHeld(linkedUser.user.legacyStaffId) {
+          postLinkLocalAdminAccount()
+            .expectStatus().isEqualTo(409)
+            .expectBody()
+            .jsonPath("$.status").isEqualTo(409)
+            .jsonPath("$.userMessage").isEqualTo("Conflict: Unable to acquire user lock")
+        }
+
+        assertNoAdminAccountLinked(linkedUser)
+        assertUsersUnchanged()
+        assertNoEventPublished()
+      }
+
+      private fun assertUsersUnchanged() {
+        transactionTemplate.executeWithoutResult {
+          assertThat(usersRepository.count()).isEqualTo(2)
+          assertThat(usersRepository.findAll()).allSatisfy {
+            assertThat(it.modifiedBy).isNull()
+            assertThat(it.modifiedTimestamp).isNull()
+          }
+          assertThat(userAccountRepository.findAllByUserUserId(linkedUser.user.userId!!).map { it.username to it.accountType })
+            .containsExactly("GENERAL_USER" to UsageType.GENERAL)
+          assertThat(userAccountRepository.findAllByUserUserId(userWithAdminAccount.user.userId!!).map { it.username to it.accountType })
+            .containsExactlyInAnyOrder("GENERAL_WITH_ADMIN" to UsageType.GENERAL, "EXISTING_ADMIN" to UsageType.ADMIN)
+          assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("GENERAL_USER", "GENERAL_WITH_ADMIN", "EXISTING_ADMIN"))).isEmpty()
+        }
+      }
+    }
+
+    @Nested
+    inner class ConcurrentCreation {
+      @AfterEach
+      fun deleteAll() = dataBuilder.deleteAll()
+
+      @Test
+      fun `waits for a concurrent lock on the linked user before linking`() {
+        val linkedUser = createGeneralUser()
+
+        userLockHelper.assertWaitsForUserLock(linkedUser.user.legacyStaffId) {
+          postLinkLocalAdminAccount().expectStatus().isCreated
+        }
+
+        transactionTemplate.executeWithoutResult {
+          assertThat(userAccountRepository.findById("NEW_LSA").orElseThrow().user.userId).isEqualTo(linkedUser.user.userId)
+        }
+        assertThat(getDomainEvents { it.additionalInformation?.userId == linkedUser.user.userId }.single().additionalInformation?.username)
+          .isEqualTo("NEW_LSA")
+      }
+
+      @Test
+      fun `concurrent requests to link different admin accounts to the same user create only one`() {
+        val linkedUser = createGeneralUser()
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+          // Hold the user lock so both requests pass the up-front checks before either can create its admin account
+          val results = userLockHelper.whileUserLockHeld(linkedUser.user.legacyStaffId) {
+            listOf("NEW_LSA1", "NEW_LSA2").map { username ->
+              executor.submit<EntityExchangeResult<String>> {
+                postLinkLocalAdminAccount(body = request(username = username)).expectBody(String::class.java).returnResult()
+              }
+            }.also {
+              Thread.sleep(500)
+              assertThat(it).describedAs("requests completed while user lock was held").noneMatch { request -> request.isDone }
+            }
+          }.map { it.get(10, SECONDS) }
+
+          assertThat(results.map { it.status.value() }).containsExactlyInAnyOrder(201, 400)
+          val winner = if (results[0].status.value() == 201) "NEW_LSA1" else "NEW_LSA2"
+          val loser = if (winner == "NEW_LSA1") "NEW_LSA2" else "NEW_LSA1"
+          assertThat(results.single { it.status.value() == 400 }.responseBody).contains("Admin account already exists for this user")
+
+          transactionTemplate.executeWithoutResult {
+            assertThat(userAccountRepository.findAllByUserUserId(linkedUser.user.userId!!).map { it.username to it.accountType })
+              .containsExactlyInAnyOrder("GENERAL_USER" to UsageType.GENERAL, winner to UsageType.ADMIN)
+          }
+          assertThat(userAccessibleCaseloadRepository.findAllByIdUsernameIn(listOf(loser))).isEmpty()
+          assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf(loser))).isEmpty()
+
+          val event = getDomainEvents { it.additionalInformation?.userId == linkedUser.user.userId }.single()
+          assertThat(event.additionalInformation?.username).isEqualTo(winner)
+        } finally {
+          executor.shutdownNow()
+          check(executor.awaitTermination(10, SECONDS))
+        }
+      }
+
+      @Test
+      fun `request losing a race to create the same username is rejected without overwriting the winner`() {
+        val linkedUser = createGeneralUser()
+        val winnerInserted = CountDownLatch(1)
+        val commitWinner = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+          // Winner inserts RACE_LSA but does not commit, so the request's "already exists" check cannot see it
+          val winner = executor.submit<UUID> {
+            TransactionTemplate(transactionManager).execute {
+              dataBuilder.generalUser().username("RACE_LSA").legacyStaffId(2001).buildAndSave().user.userId!!.also {
+                winnerInserted.countDown()
+                check(commitWinner.await(30, SECONDS))
+              }
+            }
+          }
+          assertThat(winnerInserted.await(10, SECONDS)).describedAs("winner inserted").isTrue()
+
+          val loser = executor.submit<WebTestClient.ResponseSpec> { postLinkLocalAdminAccount(body = request(username = "RACE_LSA")) }
+          Thread.sleep(500)
+          assertThat(loser.isDone).describedAs("request completed while winner's insert was uncommitted").isFalse()
+
+          commitWinner.countDown()
+          val winnerUserId = winner.get(10, SECONDS)
+
+          loser.get(10, SECONDS)
+            .expectStatus().isBadRequest
+            .expectBody()
+            .jsonPath("$.status").isEqualTo(400)
+            .jsonPath("$.userMessage").isEqualTo("Validation failure: User RACE_LSA already exists")
+            .jsonPath("$.developerMessage").isEqualTo("User RACE_LSA already exists")
+
+          transactionTemplate.executeWithoutResult {
+            assertThat(usersRepository.count()).isEqualTo(2)
+            with(userAccountRepository.findById("RACE_LSA").orElseThrow()) {
+              assertThat(user.userId).isEqualTo(winnerUserId)
+              assertThat(accountType).isEqualTo(UsageType.GENERAL)
+              assertThat(createdBy).isEqualTo("TEST")
+            }
+            assertThat(userAccountRepository.findAllByUserUserId(linkedUser.user.userId!!).map { it.username })
+              .containsExactly("GENERAL_USER")
+          }
+          assertThat(userAccessibleCaseloadRepository.findAllByIdUsernameIn(listOf("RACE_LSA")).map { it.id.caseloadId }).containsExactly("WWI")
+          assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("RACE_LSA"))).isEmpty()
+          assertNoEventPublished()
+        } finally {
+          commitWinner.countDown()
+          executor.shutdownNow()
+          check(executor.awaitTermination(10, SECONDS))
+        }
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      private lateinit var linkedUser: UserAccount
+
+      @BeforeEach
+      fun createLinkedUser() {
+        linkedUser = createGeneralUser()
+      }
+
+      @AfterEach
+      fun deleteAll() = dataBuilder.deleteAll()
+
+      @Test
+      fun `links local admin account and returns user details`() {
+        postLinkLocalAdminAccount()
+          .expectStatus().isCreated
+          .expectBody()
+          .jsonPath("$.staffId").isEqualTo(1001)
+          .jsonPath("$.firstName").isEqualTo("John")
+          .jsonPath("$.lastName").isEqualTo("Smith")
+          .jsonPath("$.status").isEqualTo("ACTIVE")
+          .jsonPath("$.primaryEmail").isEqualTo("john.smith@justice.gov.uk")
+          .jsonPath("$.generalAccount.username").isEqualTo("GENERAL_USER")
+          .jsonPath("$.generalAccount.accountType").isEqualTo("GENERAL")
+          .jsonPath("$.generalAccount.active").isEqualTo(true)
+          .jsonPath("$.generalAccount.activeCaseload.id").isEqualTo("WWI")
+          .jsonPath("$.generalAccount.caseloads[*].id").value<List<String>> { assertThat(it).containsExactly("WWI") }
+          .jsonPath("$.adminAccount.username").isEqualTo("NEW_LSA")
+          .jsonPath("$.adminAccount.accountType").isEqualTo("ADMIN")
+          .jsonPath("$.adminAccount.active").isEqualTo(true)
+          .jsonPath("$.adminAccount.activeCaseload.id").isEqualTo("CADM_I")
+          .jsonPath("$.adminAccount.caseloads[*].id").value<List<String>> { assertThat(it).containsExactlyInAnyOrder("NWEB", "CADM_I") }
+      }
+
+      @Test
+      fun `creates records in user_account, user_accessible_caseloads and user_caseload_administrators for the existing user`() {
+        postLinkLocalAdminAccount().expectStatus().isCreated
+
+        assertAdminAccountLinked("NEW_LSA")
+      }
+
+      @Test
+      fun `matches the linked username and stores the new username in uppercase`() {
+        postLinkLocalAdminAccount(linkedUsername = "general_user", body = request(username = "new_lsa"))
+          .expectStatus().isCreated
+          .expectBody()
+          .jsonPath("$.adminAccount.username").isEqualTo("NEW_LSA")
+
+        assertThat(userAccountRepository.existsByUsername("new_lsa")).isFalse()
+        assertAdminAccountLinked("NEW_LSA")
+      }
+
+      @Test
+      fun `publishes linked local admin account created event`() {
+        postLinkLocalAdminAccount(body = request(username = "new_lsa")).expectStatus().isCreated
+
+        val event = getDomainEvents { it.additionalInformation?.userId == linkedUser.user.userId }.single()
+        assertThat(event.eventType).isEqualTo("prison-users.user.linked.local.admin.account.created")
+        assertThat(event.additionalInformation?.userId).isEqualTo(linkedUser.user.userId)
+        assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(1001L)
+        assertThat(event.additionalInformation?.username).isEqualTo("NEW_LSA")
+        assertThat(event.description).isEqualTo("NEW_LSA Prison user linked local admin account has been created")
+        assertThat(event.version).isEqualTo(1)
+      }
+
+      private fun assertAdminAccountLinked(adminUsername: String) {
+        transactionTemplate.executeWithoutResult {
+          assertThat(usersRepository.count()).isEqualTo(1)
+          with(usersRepository.findByLegacyStaffId(1001).orElseThrow()) {
+            assertThat(userId).isEqualTo(linkedUser.user.userId)
+            assertThat(firstName).isEqualTo("John")
+            assertThat(lastName).isEqualTo("Smith")
+            assertThat(status).isEqualTo(UserStatus.ACTIVE)
+            assertThat(createdBy).isEqualTo("TEST")
+            assertThat(modifiedBy).isEqualTo("LINK_CREATOR")
+            assertThat(modifiedTimestamp).isEqualTo(FIXED_TIME)
+            assertThat(userEmails.map { it.email }).containsExactly("john.smith@justice.gov.uk")
+          }
+
+          val accounts = userAccountRepository.findAllByUserUserId(linkedUser.user.userId!!)
+          assertThat(accounts.map { it.username to it.accountType })
+            .containsExactlyInAnyOrder("GENERAL_USER" to UsageType.GENERAL, adminUsername to UsageType.ADMIN)
+
+          with(accounts.single { it.accountType == UsageType.ADMIN }) {
+            assertThat(accountStatus).isEqualTo(AccountStatus.OPEN)
+            assertThat(activeCaseload?.id).isEqualTo("CADM_I")
+            assertThat(userRoleCodes).isEmpty()
+            assertThat(lastLoggedIn).isNull()
+            assertThat(createdBy).isEqualTo("LINK_CREATOR")
+            assertThat(createdTimestamp).isEqualTo(FIXED_TIME)
+            assertThat(modifiedBy).isNull()
+            assertThat(modifiedTimestamp).isNull()
+          }
+
+          with(accounts.single { it.accountType == UsageType.GENERAL }) {
+            assertThat(accountStatus).isEqualTo(AccountStatus.OPEN)
+            assertThat(activeCaseload?.id).isEqualTo("WWI")
+            assertThat(modifiedBy).isNull()
+            assertThat(modifiedTimestamp).isNull()
+          }
+        }
+
+        val accessibleCaseloads = userAccessibleCaseloadRepository.findAllByIdUsernameIn(listOf(adminUsername))
+        assertThat(accessibleCaseloads.map { it.id.caseloadId }).containsExactlyInAnyOrder("NWEB", "CADM_I")
+        assertThat(accessibleCaseloads).allSatisfy {
+          assertThat(it.createdBy).isEqualTo("LINK_CREATOR")
+          assertThat(it.createdTimestamp).isEqualTo(FIXED_TIME)
+        }
+        assertThat(userAccessibleCaseloadRepository.findAllByIdUsernameIn(listOf("GENERAL_USER")).map { it.id.caseloadId })
+          .containsExactly("WWI")
+
+        assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf(adminUsername))).singleElement().satisfies({
+          assertThat(it.id.caseloadId).isEqualTo("MDI")
+          assertThat(it.caseload.id).isEqualTo("MDI")
+          assertThat(it.active).isTrue()
+          assertThat(it.expiryDate).isNull()
+          assertThat(it.createdBy).isEqualTo("LINK_CREATOR")
+          assertThat(it.createdTimestamp).isEqualTo(FIXED_TIME)
+          assertThat(it.modifiedBy).isNull()
+          assertThat(it.modifiedTimestamp).isNull()
+        })
+        assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("GENERAL_USER"))).isEmpty()
       }
     }
   }
