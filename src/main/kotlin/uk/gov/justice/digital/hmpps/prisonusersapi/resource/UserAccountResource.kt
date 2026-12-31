@@ -155,7 +155,7 @@ class UserAccountResource(
     val (adminAccount, linkedUserDetails) = localAdminAccountService.linkLocalAdminAccount(linkedUsername, linkedLocalAdminUserRequest)
 
     eventPublishService.publishEvent(
-      eventType = PrisonUserDomainEventType.LINKED_LOCAL_ADMIN_ACCOUNT_CREATED,
+      eventType = PrisonUserDomainEventType.USER_ACCOUNT_CREATED,
       additionalInformation = AdditionalInformation(
         userId = adminAccount.user.userId!!,
         legacyStaffId = adminAccount.user.legacyStaffId,

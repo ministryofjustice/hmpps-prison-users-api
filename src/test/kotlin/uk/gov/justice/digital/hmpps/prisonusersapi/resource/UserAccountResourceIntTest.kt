@@ -994,7 +994,7 @@ class UserAccountResourceIntTest(
         assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("NEW_LSA")).map { it.id.caseloadId }).containsExactly("MDI")
 
         val event = getDomainEvents { it.additionalInformation?.userId == inactiveUser.user.userId }.single()
-        assertThat(event.eventType).isEqualTo("prison-users.user.linked.local.admin.account.created")
+        assertThat(event.eventType).isEqualTo("prison-users.user.account.created")
         assertThat(event.additionalInformation?.username).isEqualTo("NEW_LSA")
       }
 
@@ -1003,11 +1003,11 @@ class UserAccountResourceIntTest(
         postLinkLocalAdminAccount(body = request(username = "new_lsa")).expectStatus().isCreated
 
         val event = getDomainEvents { it.additionalInformation?.userId == linkedUser.user.userId }.single()
-        assertThat(event.eventType).isEqualTo("prison-users.user.linked.local.admin.account.created")
+        assertThat(event.eventType).isEqualTo("prison-users.user.account.created")
         assertThat(event.additionalInformation?.userId).isEqualTo(linkedUser.user.userId)
         assertThat(event.additionalInformation?.legacyStaffId).isEqualTo(1001L)
         assertThat(event.additionalInformation?.username).isEqualTo("NEW_LSA")
-        assertThat(event.description).isEqualTo("NEW_LSA Prison user linked local admin account has been created")
+        assertThat(event.description).isEqualTo("NEW_LSA Prison user account has been created")
         assertThat(event.version).isEqualTo(1)
       }
 

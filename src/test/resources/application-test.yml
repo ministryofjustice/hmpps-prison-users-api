@@ -34,7 +34,7 @@ hmpps.sqs:
           {"prefix": "prison-users.user.active.caseload."},
           {"prefix": "prison-users.user.accessible.caseloads."},
           {"prefix": "prison-users.user.created"},
-          {"prefix": "prison-users.user.linked."}
+          {"prefix": "prison-users.user.account.created"}
         ]}
   topics:
     domainevents:
