@@ -15,6 +15,7 @@
   - `GET /users/{username}/administered-by/{localAdministratorUsername}` in `resource/UserResource.kt`
   - `GET /users/attributes/lastnames` in `resource/UserResource.kt` (requires `ROLE_VIEW_NOMIS_STAFF_DETAILS`; ported from `GET /users/lastnames` in `nomis-user-roles-api`, moved under `/attributes` to avoid clashing with `GET /users/{username}`, and must keep identical behaviour, so it is unordered and unpaged; returns one entry per user account with a title-cased `lastName`)
   - `POST /users/local-admin-account` in `resource/UserAccountResource.kt` (see below)
+  - `POST /users/link-local-admin-account/{linkedUsername}` in `resource/UserAccountResource.kt` (see below)
   - `GET /users/{username}/caseloads` in `resource/UserCaseloadManagementResource.kt`
   - `PUT /users/{username}/default-caseload/{defaultCaseloadId}`, `POST /users/{username}/caseloads`, `POST /users/{username}/caseloads/{caseloadId}` and `DELETE /users/{username}/caseloads/{caseloadId}` in `resource/UserCaseloadManagementResource.kt`
   - `GET /reference-data/caseloads` in `resource/ReferenceDataResource.kt`
@@ -29,6 +30,10 @@
   - It also creates an OPEN `ADMIN` account with `NWEB` and `CADM_I` accessible caseloads (`CADM_I` is the active caseload), plus an active `user_caseload_administrators` row for the `localAdminGroup` caseload. All new rows record the authenticated principal and current time.
   - Returns 201 with `UserAccountDetails` and publishes `prison-users.user.created` after the transaction commits. Returns 400 (`UserAlreadyExistsException`) if the username already exists, or 404 if the `localAdminGroup` caseload does not exist.
   - No per-user lock is used. Instead the account is inserted with `EntityManager.persist` (never `save`, which would merge over a concurrently created account) and flushed inside the service. A `user_account_pkey` violation from a concurrent request is translated to `UserAlreadyExistsException` (400). On H2 the constraint name differs, so the lost race surfaces as the generic 409.
+- `POST /users/link-local-admin-account/{linkedUsername}` (`LocalAdminAccountService.linkLocalAdminAccount()`) requires `ROLE_CREATE_USER` and adds an admin account to the existing user who owns `linkedUsername`. Request validation (`data/account/CreateLinkedLocalAdminUserRequest.kt`) returns 400 for a blank or over-long username, or a `localAdminGroup` that is blank or not 3–6 characters long.
+  - Both usernames are uppercased. The admin account is created like `POST /users/local-admin-account` (OPEN `ADMIN` account, `NWEB` and `CADM_I` caseloads, `user_caseload_administrators` row for `localAdminGroup`), using the same `persist` + flush handling for a concurrently created username.
+  - Runs under the per-user lock taken on `linkedUsername`; the checks run inside the lock so concurrent requests cannot add two admin accounts. Returns 400 if the new username exists (`UserAlreadyExistsException`), the linked account is not `GENERAL` (`LinkedAccountNotGeneralException`), or the user already has an admin account of any status. Returns 404 if the linked account or `localAdminGroup` caseload does not exist.
+  - Returns 201 with `UserDetails` and publishes `prison-users.user.linked.local.admin.account.created` (with the new admin username) after the transaction commits.
 - `PUT /sync/user/{legacyStaffId}` in `resource/SyncResource.kt` is fully wired to `service/SyncService.kt` (update-only: returns 404 via `UserNotFoundException` if no user with that legacy staff id exists; otherwise transactional update + replace semantics for emails/accounts/roles/caseloads, with per-user locking via `SELECT ... FOR UPDATE` on the `users` row).
 - `DELETE /sync/user/{legacyStaffId}` in `resource/SyncResource.kt` deletes a user and linked data.
 - `POST /migrate/user` in `resource/MigrateResource.kt` (`service/MigrateService.kt`) is create-only: it requires `ROLE_PRISON_USERS_API__MIGRATION__RW`, takes the mandatory `legacyStaffId` in the body, does not use the sync lock, returns 400 if a user with that legacy staff id already exists or if any account username is already in use or repeated in the request (`UsernameAlreadyInUseException`), and returns 201 on success.
@@ -39,7 +44,7 @@
   - `User.toPrisonUserReconciliationResponse()` in `service/converters/FromUser.kt`;
   - `PrisonUserRequest.toUser()` and `addEmailsTo()` in `service/converters/FromPrisonUserRequest.kt`;
   - the nested `Nomis*` converters (`NomisUserAccount.toUserAccount()`, `NomisUserRole.toUserRole()`, `NomisUserCaseload.toUserAccessibleCaseload()`, `NomisUserCaseloadAdministrator.toUserCaseloadAdministrator()`, `NomisUserCaseloadMember.toUserCaseloadMember()`) in `service/converters/FromNomisUserModel.kt`;
-  - the local admin request converters (`toUser()`, `toLocalAdminUserAccount()`, `UserAccount.toUserCaseloadAdministrator()`) in `service/converters/FromCreateLocalAdminUserRequest.kt`.
+  - the local admin request converters (`toUser()`, `toLocalAdminUserAccount()` for both create and link requests, `UserAccount.toUserCaseloadAdministrator()`) in `service/converters/FromCreateLocalAdminUserRequest.kt`.
 - Schema lives in Flyway SQL under `src/main/resources/db/prison-users/` (base migrations) and `src/main/resources/db/prison-users_postgresql/` (PostgreSQL-specific migrations, e.g. partial indexes).
 
 ## Local run / build / test

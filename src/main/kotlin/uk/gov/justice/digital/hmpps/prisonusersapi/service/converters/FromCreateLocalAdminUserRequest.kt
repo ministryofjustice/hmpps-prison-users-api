@@ -3,6 +3,7 @@ package uk.gov.justice.digital.hmpps.prisonusersapi.service.converters
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.AccountStatus
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserStatus
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLinkedLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.User
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
@@ -29,6 +30,15 @@ fun CreateLocalAdminUserRequest.toUser(legacyStaffId: Long, createdBy: String, c
 }
 
 fun CreateLocalAdminUserRequest.toLocalAdminUserAccount(user: User, createdBy: String, createdTimestamp: LocalDateTime): UserAccount = UserAccount(
+  username = username.uppercase(),
+  user = user,
+  accountType = UsageType.ADMIN,
+  accountStatus = AccountStatus.OPEN,
+  createdBy = createdBy,
+  createdTimestamp = createdTimestamp,
+)
+
+fun CreateLinkedLocalAdminUserRequest.toLocalAdminUserAccount(user: User, createdBy: String, createdTimestamp: LocalDateTime): UserAccount = UserAccount(
   username = username.uppercase(),
   user = user,
   accountType = UsageType.ADMIN,

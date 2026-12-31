@@ -120,4 +120,8 @@ enum class PrisonUserDomainEventType(
     "prison-users.user.created",
     "Prison user has been created",
   ),
+  USER_ACCOUNT_CREATED(
+    "prison-users.user.account.created",
+    "Prison user account has been created",
+  ),
 }

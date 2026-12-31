@@ -5,8 +5,12 @@ import org.hibernate.exception.ConstraintViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLinkedLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.CENTRAL_ADMIN_CASELOAD
+import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.Caseload
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.DPS_CASELOAD
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.CaseloadRepository
@@ -28,6 +32,8 @@ class LocalAdminAccountService(
   private val entityManager: EntityManager,
   private val clock: Clock,
   private val hmppsAuthenticationHolder: HmppsAuthenticationHolder,
+  private val userAccountLocker: UserAccountLocker,
+  private val userDetailsCreator: UserDetailsCreator,
 ) {
 
   fun createLocalAdminUser(createLocalAdminUserRequest: CreateLocalAdminUserRequest): UserAccount {
@@ -41,13 +47,47 @@ class LocalAdminAccountService(
     val user = usersRepository.save(
       createLocalAdminUserRequest.toUser(usersRepository.getNextLegacyStaffId(), principal, now),
     )
-    // persist rather than save: save would merge, silently overwriting an account created by a concurrent request
     val userAccount = withAdminCaseloads(createLocalAdminUserRequest.toLocalAdminUserAccount(user, principal, now), now)
-    entityManager.persist(userAccount)
-    entityManager.persist(userAccount.toUserCaseloadAdministrator(localAdminGroup, principal, now))
-    flushRejectingConcurrentlyCreatedUsername(username)
-
+    persistAdminUserAccount(userAccount, localAdminGroup, now)
     return userAccount
+  }
+
+  fun linkLocalAdminAccount(linkedUsername: String, linkedUserRequest: CreateLinkedLocalAdminUserRequest): Pair<UserAccount, UserDetails> {
+    checkIfAccountAlreadyExists(linkedUserRequest.username.uppercase())
+
+    return userAccountLocker.withLockedUserAccount(linkedUsername.uppercase()) { userAccountToLink ->
+      if (userAccountToLink.accountType != UsageType.GENERAL) {
+        throw LinkedAccountNotGeneralException("Linked user account ${userAccountToLink.username} is not a general account")
+      }
+      if (userAccountRepository.existsAdminAccountByUserId(userAccountToLink.user.userId!!)) {
+        throw UserAlreadyExistsException("Admin account already exists for this user")
+      }
+      createLinkedLocalAdminUserAccount(linkedUserRequest, userAccountToLink)
+    }
+  }
+
+  private fun createLinkedLocalAdminUserAccount(
+    linkedUserRequest: CreateLinkedLocalAdminUserRequest,
+    userAccountToLink: UserAccount,
+  ): Pair<UserAccount, UserDetails> {
+    val localAdminGroup = caseloadRepository.findByIdOrNull(linkedUserRequest.localAdminGroup)
+      ?: throw CaseloadNotFoundException("Caseload ${linkedUserRequest.localAdminGroup} not found")
+
+    val principal = hmppsAuthenticationHolder.principal
+    val now = LocalDateTime.now(clock)
+    val user = userAccountToLink.user
+    user.modifiedBy = principal
+    user.modifiedTimestamp = now
+
+    val userAccount = withAdminCaseloads(linkedUserRequest.toLocalAdminUserAccount(user, principal, now), now)
+    persistAdminUserAccount(userAccount, localAdminGroup, now)
+    return Pair(userAccount, userDetailsCreator.createUserDetails(userAccount))
+  }
+
+  private fun persistAdminUserAccount(userAccount: UserAccount, localAdminGroup: Caseload, now: LocalDateTime) {
+    entityManager.persist(userAccount)
+    entityManager.persist(userAccount.toUserCaseloadAdministrator(localAdminGroup, hmppsAuthenticationHolder.principal, now))
+    flushRejectingConcurrentlyCreatedUsername(userAccount.username)
   }
 
   private fun flushRejectingConcurrentlyCreatedUsername(username: String) {

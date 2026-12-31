@@ -22,6 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.ActiveCaseloadNotInUserAccessibleCaseloadsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.CaseloadNotFoundException
+import uk.gov.justice.digital.hmpps.prisonusersapi.service.LinkedAccountNotGeneralException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAccessibleCaseloadAlreadyExistsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserAlreadyExistsException
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.UserNotFoundException
@@ -54,6 +55,17 @@ class PrisonUsersApiExceptionHandler {
 
   @ExceptionHandler(ActiveCaseloadNotInUserAccessibleCaseloadsException::class)
   fun handleActiveCaseloadNotInUserAccessibleCaseloadException(e: ActiveCaseloadNotInUserAccessibleCaseloadsException): ResponseEntity<ErrorResponse> = ResponseEntity
+    .status(BAD_REQUEST)
+    .body(
+      ErrorResponse(
+        status = BAD_REQUEST,
+        userMessage = "Validation failure: ${e.message}",
+        developerMessage = e.message,
+      ),
+    ).also { logValidationFailureFor(e) }
+
+  @ExceptionHandler(LinkedAccountNotGeneralException::class)
+  fun handleLinkedAccountNotGeneralException(e: LinkedAccountNotGeneralException): ResponseEntity<ErrorResponse> = ResponseEntity
     .status(BAD_REQUEST)
     .body(
       ErrorResponse(

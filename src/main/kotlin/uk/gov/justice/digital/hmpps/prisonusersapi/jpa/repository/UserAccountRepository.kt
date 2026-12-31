@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserLastName
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import java.util.Optional
@@ -31,6 +32,10 @@ interface UserAccountRepository : JpaRepository<UserAccount, String> {
   fun findAllByUserUserId(userId: UUID): List<UserAccount>
 
   fun existsByUsername(username: String): Boolean
+
+  fun existsByUserUserIdAndAccountType(userId: UUID, accountType: UsageType): Boolean
+
+  fun existsAdminAccountByUserId(userId: UUID): Boolean = existsByUserUserIdAndAccountType(userId, UsageType.ADMIN)
 
   @Query("SELECT a.username FROM UserAccount a WHERE a.username IN :usernames")
   fun findExistingUsernames(usernames: Collection<String>): List<String>

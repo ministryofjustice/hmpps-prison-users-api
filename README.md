@@ -50,6 +50,7 @@ This service publishes a number of domain events to the HMPPS domain event bus, 
 - `prison-users.user.active.caseload.updated` domain event raised when a prison system user's active caseload is updated.
 - `prison-users.user.accessible.caseloads.updated` domain event raised when a prison system user's accessible caseloads are updated, may also include active caseload update.
 - `prison-users.user.created` domain event raised when a prison system user is created.
+- `prison-users.user.account.created` domain event raised when a prison system user account is created.
 
 ## Running the application locally
 
