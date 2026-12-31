@@ -11,10 +11,14 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserDeta
 class UserDetailsCreator(
   private val userAccountRepository: UserAccountRepository,
 ) {
-  fun createUserDetails(userAccount: UserAccount): UserDetails {
+  fun createUserDetailsWithActiveAccountsOnly(userAccount: UserAccount): UserDetails = createUserDetails(userAccount, true)
+
+  fun createUserDetails(userAccount: UserAccount): UserDetails = createUserDetails(userAccount, false)
+
+  private fun createUserDetails(userAccount: UserAccount, withActiveFilter: Boolean): UserDetails {
     val userAccounts = userAccountRepository.findAllByUserUserId(userAccount.user.userId!!)
-    val generalAccount = userAccounts.firstOrNull { it.isActive() && it.accountType == UsageType.GENERAL }
-    val adminAccount = userAccounts.firstOrNull { it.isActive() && it.accountType == UsageType.ADMIN }
+    val generalAccount = if (withActiveFilter) userAccounts.firstOrNull { it.isActive() && it.accountType == UsageType.GENERAL } else userAccounts.firstOrNull { it.accountType == UsageType.GENERAL }
+    val adminAccount = if (withActiveFilter) userAccounts.firstOrNull { it.isActive() && it.accountType == UsageType.ADMIN } else userAccounts.firstOrNull { it.accountType == UsageType.ADMIN }
     return userAccount.user.toUserDetails(generalAccount, adminAccount)
   }
 }

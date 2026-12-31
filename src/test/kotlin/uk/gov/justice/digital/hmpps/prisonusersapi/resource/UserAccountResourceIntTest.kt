@@ -9,6 +9,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.EntityExchangeResult
@@ -959,6 +961,41 @@ class UserAccountResourceIntTest(
 
         assertThat(userAccountRepository.existsByUsername("new_lsa")).isFalse()
         assertAdminAccountLinked("NEW_LSA")
+      }
+
+      @ParameterizedTest
+      @EnumSource(value = AccountStatus::class, names = ["EXPIRED", "LOCKED", "LOCKED_TIMED", "EXPIRED_LOCKED"])
+      fun `links to a general account that is locked or expired and includes it in the response`(status: AccountStatus) {
+        val inactiveUser = dataBuilder.generalUser()
+          .username("INACTIVE_USER")
+          .legacyStaffId(1003)
+          .status(status)
+          .buildAndSave()
+
+        postLinkLocalAdminAccount(linkedUsername = "INACTIVE_USER")
+          .expectStatus().isCreated
+          .expectBody()
+          .jsonPath("$.staffId").isEqualTo(1003)
+          .jsonPath("$.generalAccount.username").isEqualTo("INACTIVE_USER")
+          .jsonPath("$.generalAccount.accountType").isEqualTo("GENERAL")
+          .jsonPath("$.generalAccount.active").isEqualTo(false)
+          .jsonPath("$.generalAccount.activeCaseload.id").isEqualTo("WWI")
+          .jsonPath("$.adminAccount.username").isEqualTo("NEW_LSA")
+          .jsonPath("$.adminAccount.accountType").isEqualTo("ADMIN")
+          .jsonPath("$.adminAccount.active").isEqualTo(true)
+
+        transactionTemplate.executeWithoutResult {
+          val accounts = userAccountRepository.findAllByUserUserId(inactiveUser.user.userId!!)
+          assertThat(accounts.map { Triple(it.username, it.accountType, it.accountStatus) }).containsExactlyInAnyOrder(
+            Triple("INACTIVE_USER", UsageType.GENERAL, status),
+            Triple("NEW_LSA", UsageType.ADMIN, AccountStatus.OPEN),
+          )
+        }
+        assertThat(userCaseloadAdministratorRepository.findAllByIdUsernameIn(listOf("NEW_LSA")).map { it.id.caseloadId }).containsExactly("MDI")
+
+        val event = getDomainEvents { it.additionalInformation?.userId == inactiveUser.user.userId }.single()
+        assertThat(event.eventType).isEqualTo("prison-users.user.linked.local.admin.account.created")
+        assertThat(event.additionalInformation?.username).isEqualTo("NEW_LSA")
       }
 
       @Test

@@ -53,7 +53,7 @@ class UserAccountManagementService(
       ),
     )
     usersRepository.save(userAccount.user)
-    return userDetailsCreator.createUserDetails(userAccount)
+    return userDetailsCreator.createUserDetailsWithActiveAccountsOnly(userAccount)
   }
 
   private fun updateUserName(
@@ -66,7 +66,7 @@ class UserAccountManagementService(
     userAccount.user.modifiedBy = hmppsAuthenticationHolder.principal
     userAccount.user.modifiedTimestamp = LocalDateTime.now(clock)
     usersRepository.save(userAccount.user)
-    return userDetailsCreator.createUserDetails(userAccount)
+    return userDetailsCreator.createUserDetailsWithActiveAccountsOnly(userAccount)
   }
 
   private fun updateLastLoggedIn(userAccount: UserAccount): UserAccount {
