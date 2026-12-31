@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
-import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetailsCreator
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLinkedLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.data.account.CreateLocalAdminUserRequest
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.CENTRAL_ADMIN_CASELOAD
@@ -77,6 +76,8 @@ class LocalAdminAccountService(
     val principal = hmppsAuthenticationHolder.principal
     val now = LocalDateTime.now(clock)
     val user = userAccountToLink.user
+    user.modifiedBy = principal
+    user.modifiedTimestamp = now
 
     val userAccount = withAdminCaseloads(linkedUserRequest.toLocalAdminUserAccount(user, principal, now), now)
     persistAdminUserAccount(userAccount, localAdminGroup, now)

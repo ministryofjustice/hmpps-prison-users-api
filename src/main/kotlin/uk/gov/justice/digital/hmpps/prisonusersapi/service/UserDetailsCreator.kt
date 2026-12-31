@@ -1,6 +1,8 @@
-package uk.gov.justice.digital.hmpps.prisonusersapi.data
+package uk.gov.justice.digital.hmpps.prisonusersapi.service
 
 import org.springframework.stereotype.Component
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UsageType
+import uk.gov.justice.digital.hmpps.prisonusersapi.data.UserDetails
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.UserAccount
 import uk.gov.justice.digital.hmpps.prisonusersapi.jpa.repository.UserAccountRepository
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserDetails
