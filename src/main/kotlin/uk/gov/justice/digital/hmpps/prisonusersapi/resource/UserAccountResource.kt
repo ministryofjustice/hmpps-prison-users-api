@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -28,6 +29,7 @@ import uk.gov.justice.digital.hmpps.prisonusersapi.service.PrisonUserDomainEvent
 import uk.gov.justice.digital.hmpps.prisonusersapi.service.converters.toUserAccountDetails
 
 @RestController
+@Validated
 @RequestMapping("/users", produces = [MediaType.APPLICATION_JSON_VALUE])
 class UserAccountResource(
   private val localAdminAccountService: LocalAdminAccountService,
@@ -99,7 +101,7 @@ class UserAccountResource(
   @ResponseStatus(HttpStatus.CREATED)
   @Operation(
     summary = "Link a local admin user account to an existing general account.",
-    description = "Can only be linked to an general account. Can only be linked to an account that doesn't already have one admin account. Requires role ROLE_CREATE_USER",
+    description = "Creates a local admin account for the user who owns the given general account. The user must not already have an admin account. Requires role ROLE_CREATE_USER",
     security = [SecurityRequirement(name = "CREATE_USER")],
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
       content = [
@@ -112,7 +114,8 @@ class UserAccountResource(
     responses = [
       ApiResponse(
         responseCode = "201",
-        description = "Staff local admin account information returned",
+        description = "Local admin account linked; the user's details are returned",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = UserDetails::class))],
       ),
       ApiResponse(
         responseCode = "400",
@@ -142,7 +145,7 @@ class UserAccountResource(
     ],
   )
   fun linkLocalAdminAccount(
-    @Schema(description = "Attach account to an existing general user account", example = "testuser2", required = true)
+    @Schema(description = "Attach account to an existing general user account", example = "TESTUSER2", required = true)
     @PathVariable
     @Size(max = 30, min = 1, message = "Username must be between 1 and 30")
     linkedUsername: String,
